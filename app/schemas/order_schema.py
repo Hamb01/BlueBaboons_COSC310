@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class OrderItem(BaseModel):
@@ -26,3 +26,19 @@ class Order(BaseModel):
     subtotal: float = Field(..., ge=0)
     total: float = Field(..., ge=0)
     created_at: str = Field(..., description="When the order was placed (ISO 8601, UTC)")
+
+
+class OrderDeliveryAddressUpdate(BaseModel):
+    """Request body for changing an order's delivery address."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    delivery_address: str = Field(..., min_length=1)
+
+    @field_validator("delivery_address")
+    @classmethod
+    def require_nonempty_address(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("must not be empty or whitespace")
+        return value
