@@ -345,6 +345,91 @@ $('#checkout').addEventListener('click', async () => {
 });
 
 // ---------------------------------------------------------------- orders
+function renderOrderCard(order) {
+  const card = element('article', undefined, 'order-card');
+  const head = element('header');
+  head.append(
+    element('span', restaurantsById.get(order.restaurant_id)?.name || order.restaurant_id),
+    element('span', money(order.total)),
+  );
+  const items = element('ul');
+  for (const item of order.items) {
+    items.append(element('li', `${item.quantity} x ${item.name} at ${money(item.unit_price)}`));
+  }
+  const placed = new Date(order.created_at);
+  const when = Number.isNaN(placed.getTime())
+    ? ''
+    : placed.toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'});
+  const address = element('p', undefined, 'order-address');
+  address.append(element('strong', 'Delivery address: '), document.createTextNode(order.delivery_address));
+  card.append(
+    head,
+    items,
+    element('span', `Order ${order.id}, ${order.status}${when ? `, ${when}` : ''}`, 'order-meta'),
+    address,
+  );
+
+  if (order.status === 'placed') {
+    const edit = button('Change address', 'ghost small', 'map-pin');
+    edit.addEventListener('click', () => editOrderAddress(order, card));
+    card.append(edit);
+  }
+  return card;
+}
+
+function editOrderAddress(order, card) {
+  const form = document.createElement('form');
+  form.className = 'order-address-form';
+  const label = element('label', undefined, 'order-address-field');
+  label.append(element('span', 'New delivery address'));
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.required = true;
+  input.value = order.delivery_address;
+  label.append(input);
+
+  const error = element('p', undefined, 'error');
+  error.setAttribute('role', 'alert');
+  const actions = element('div', undefined, 'order-address-actions');
+  const save = button('Save address', 'primary small');
+  save.type = 'submit';
+  const cancel = button('Cancel', 'ghost small');
+  cancel.addEventListener('click', () => card.replaceWith(renderOrderCard(order)));
+  actions.append(save, cancel);
+  form.append(label, error, actions);
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const deliveryAddress = input.value.trim();
+    if (!deliveryAddress) {
+      error.textContent = 'Enter a delivery address.';
+      input.focus();
+      return;
+    }
+
+    save.disabled = true;
+    cancel.disabled = true;
+    error.textContent = '';
+    try {
+      const updatedOrder = await authRequest(
+        `/orders/${encodeURIComponent(order.id)}/delivery-address`,
+        jsonBody('PATCH', {delivery_address: deliveryAddress}),
+      );
+      card.replaceWith(renderOrderCard(updatedOrder));
+      showMessage('Delivery address updated.');
+    } catch (requestError) {
+      error.textContent = requestError.message;
+      save.disabled = false;
+      cancel.disabled = false;
+      input.focus();
+    }
+  });
+
+  card.replaceChildren(form);
+  input.focus();
+  input.select();
+}
+
 async function openOrders() {
   const list = $('#orders-list');
   list.replaceChildren(element('div', undefined, 'skeleton'), element('div', undefined, 'skeleton'));
@@ -354,17 +439,7 @@ async function openOrders() {
     list.replaceChildren();
     if (orders.length === 0) list.append(element('p', 'No orders yet. Your first one will show up here.', 'empty-state'));
     orders.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
-    for (const order of orders) {
-      const card = element('article', undefined, 'order-card');
-      const head = element('header');
-      head.append(element('span', restaurantsById.get(order.restaurant_id)?.name || order.restaurant_id), element('span', money(order.total)));
-      const items = element('ul');
-      for (const item of order.items) items.append(element('li', `${item.quantity} x ${item.name} at ${money(item.unit_price)}`));
-      const placed = new Date(order.created_at);
-      const when = Number.isNaN(placed.getTime()) ? '' : placed.toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'});
-      card.append(head, items, element('span', `Order ${order.id}${when ? `, ${when}` : ''}`, 'order-meta'));
-      list.append(card);
-    }
+    for (const order of orders) list.append(renderOrderCard(order));
   } catch (error) {
     list.replaceChildren(element('p', error.message, 'error'));
   }
