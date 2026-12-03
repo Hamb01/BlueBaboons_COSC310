@@ -43,3 +43,17 @@ class OrderStatusUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     status: OrderStatus
+class OrderDeliveryAddressUpdate(BaseModel):
+    """Request body for changing an order's delivery address."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    delivery_address: str = Field(..., min_length=1)
+
+    @field_validator("delivery_address")
+    @classmethod
+    def require_nonempty_address(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("must not be empty or whitespace")
+        return value

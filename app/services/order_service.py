@@ -138,3 +138,23 @@ class OrderService:
             if restaurant_id in current_user.assigned_restaurants:
                 return
         raise UserNotAuthorizedError(forbidden_action="access restaurant orders")
+    def update_delivery_address(
+        self, order_id: str, delivery_address: str, current_user: User
+    ) -> Order:
+        """Change the delivery address on the customer's order before dispatch."""
+        order_data = self.repository.get_order(order_id)
+        if (
+            not isinstance(current_user, Customer)
+            or order_data["customer_id"] != current_user.id
+        ):
+            raise UserNotAuthorizedError
+        if order_data.get("status") != "placed":
+            raise CheckoutConflictError(
+                "The delivery address cannot be changed for this order.",
+                "The order has been dispatched or is in a terminal state.",
+            )
+
+        updated_order = self.repository.update_delivery_address(
+            order_id, delivery_address
+        )
+        return Order.model_validate(updated_order)

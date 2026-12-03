@@ -47,6 +47,12 @@ class OrderRepository:
         """Persist a status change without modifying the order snapshot."""
         order = self.get_order(order_id)
         updated_order = {**order, "status": status}
+    def update_delivery_address(
+        self, order_id: str, delivery_address: str
+    ) -> Dict[str, Any]:
+        """Persist a delivery address change without modifying other orders."""
+        order = self.get_order(order_id)
+        updated_order = {**order, "delivery_address": delivery_address}
         self.store.save({**self.orders, order_id: updated_order})
         self.orders[order_id] = updated_order
         return updated_order
