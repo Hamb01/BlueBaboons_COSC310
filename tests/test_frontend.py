@@ -56,6 +56,14 @@ def test_frontend_has_sign_in_and_cart(client: TestClient):
     assert 'id="open-cart"' in page
 
 
+def test_frontend_orders_show_and_update_delivery_address(client: TestClient):
+    page = client.get('/ui/app.js').text
+    assert 'Delivery address:' in page
+    assert 'Change address' in page
+    assert '/delivery-address' in page
+    assert "order.status === 'placed'" in page
+
+
 def test_frontend_sign_in_and_cart_flow(client: TestClient, isolated_data_dir):
     """The same calls the page makes: log in, who am I, add to cart, open the cart."""
     app.dependency_overrides[get_cart_repository] = lambda: CartRepository(data_dir=isolated_data_dir)

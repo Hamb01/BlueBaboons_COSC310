@@ -273,7 +273,20 @@ This document records externally assisted content, AI tooling, and design assist
 - Verified all tests passed.
 
 
-# M3
+## Milestone 3
+## Added Frontend Functionality 2026-12-02
+- **Tool / Assistant:** Copilot 
+- **Scope / Assistance:**
+- Asked Copilot to add the ability for a user to change their order address to the frontend.
+- Copilot also created a test in test_frontend that checks if the implementation works.
+
+- **Verificaton**
+- Verified frontend functionality was indeed accurate with backend code.
+- Ensured Copilot's test fuctioned and properly tested the frontend feature it implemented.
+- Asked Copilot to explain its code, ensuring I and the team understood what it did in order to get the feature to function in the frontend.
+
+
+## Fixing SwaggerUI's authorize button 2026-12-03
 - **Tool / Assistant:** Github Copilot
 - **Scope / Assistance:**
 - Asked Copilot to alter the swagger UI so that the authorize button only required a username and a password be given
@@ -284,3 +297,4 @@ This document records externally assisted content, AI tooling, and design assist
 - I Carefully reviewed Copilot's generated code
 - I also had copilot explain the reasoning of all of it's changes to me, and theser changes matched my understanding of how we should be using swaggerUI (based on their documentation)
 - All tests passed and i also played around with the UI and all of the buttons that itried in the /docs section worked
+

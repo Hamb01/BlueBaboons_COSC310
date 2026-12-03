@@ -14,6 +14,7 @@ from app.repositories.user_repository import UserRepository
 from app.schemas.user_schema import Customer, User
 from app.services.cart_service import CartRepositoryInterface, CartService
 from app.services.checkout_service import CheckoutService
+from app.services.delivery_service import DeliveryService
 from app.services.health_service import HealthService
 from app.services.menu_service import MenuService
 from app.services.order_service import OrderService
@@ -154,6 +155,13 @@ def get_order_service(
 ) -> OrderService:
     """Provide an order service backed by the order repository."""
     return OrderService(repository=repository)
+
+
+def get_delivery_service(
+    order_service: OrderService = Depends(get_order_service),
+) -> DeliveryService:
+    """Provide a delivery service backed by the order lifecycle service."""
+    return DeliveryService(order_service=order_service)
 
 
 def get_checkout_service(
