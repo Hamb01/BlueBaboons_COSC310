@@ -2,7 +2,16 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+OrderStatus = Literal[
+    "placed",
+    "preparing",
+    "ready",
+    "out_for_delivery",
+    "delivered",
+    "cancelled",
+]
 
 
 class OrderItem(BaseModel):
@@ -20,9 +29,17 @@ class Order(BaseModel):
     id: str = Field(..., description="Order id, e.g. o01")
     customer_id: str
     restaurant_id: str
-    status: Literal["placed"] = "placed"
+    status: OrderStatus = "placed"
     delivery_address: str
     items: list[OrderItem]
     subtotal: float = Field(..., ge=0)
     total: float = Field(..., ge=0)
     created_at: str = Field(..., description="When the order was placed (ISO 8601, UTC)")
+
+
+class OrderStatusUpdate(BaseModel):
+    """Request body for an order status transition."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: OrderStatus
