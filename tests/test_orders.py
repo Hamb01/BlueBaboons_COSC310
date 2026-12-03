@@ -4,13 +4,17 @@ import pytest
 from app.api.deps import get_current_user, get_order_repository
 from app.main import app
 from app.repositories.order_repository import OrderRepository
-from app.schemas.user_schema import RestaurantAdmin
+from app.schemas.user_schema import RestaurantAdmin, SupportStaff
 
 
-def make_order(customer_id="c01", created_at="2026-11-17T10:00:00+00:00"):
+def make_order(
+    customer_id="c01",
+    created_at="2026-11-17T10:00:00+00:00",
+    restaurant_id="r01",
+):
     return {
         "customer_id": customer_id,
-        "restaurant_id": "r01",
+        "restaurant_id": restaurant_id,
         "status": "placed",
         "delivery_address": "213-2532 Shoreline Dr, Lake Country, BC",
         "items": [{"menu_item_id": "m01", "name": "Beef Taco", "unit_price": 7.99, "quantity": 2}],
@@ -188,3 +192,198 @@ def test_order_keeps_its_price_after_the_menu_changes(api, order_repo, isolated_
 
     assert order["items"][0]["unit_price"] == 7.99
     assert order["total"] == 15.98
+
+
+def test_restaurant_and_delivery_statuses_persist_and_terminal_orders_reject_updates(
+    api, order_repo, isolated_user_repo, isolated_data_dir
+):
+    created = order_repo.create_order(make_order())
+    headers = login(isolated_user_repo, "a01")
+    order_id = created["id"]
+
+    transitions = [
+        (f"/orders/{order_id}/status", "preparing"),
+        (f"/orders/{order_id}/status", "ready"),
+        (f"/delivery/orders/{order_id}/status", "out_for_delivery"),
+        (f"/delivery/orders/{order_id}/status", "delivered"),
+    ]
+    for path, new_status in transitions:
+        response = api.patch(path, json={"status": new_status}, headers=headers)
+        assert response.status_code == 200, response.text
+        assert response.json()["status"] == new_status
+
+    persisted_order = OrderRepository(data_dir=isolated_data_dir).get_order(order_id)
+    assert persisted_order["status"] == "delivered"
+    assert persisted_order["delivery_address"] == created["delivery_address"]
+    assert persisted_order["items"] == created["items"]
+
+    response = api.patch(
+        f"/orders/{order_id}/status",
+        json={"status": "preparing"},
+        headers=headers,
+    )
+    assert response.status_code == 409
+    assert order_repo.get_order(order_id)["status"] == "delivered"
+
+
+def test_invalid_or_unauthorized_status_updates_do_not_change_order(
+    api, order_repo, isolated_user_repo
+):
+    created = order_repo.create_order(make_order())
+    order_id = created["id"]
+
+    invalid_transition = api.patch(
+        f"/orders/{order_id}/status",
+        json={"status": "ready"},
+        headers=login(isolated_user_repo, "a01"),
+    )
+    assert invalid_transition.status_code == 409
+
+    wrong_workflow = api.patch(
+        f"/delivery/orders/{order_id}/status",
+        json={"status": "preparing"},
+        headers=login(isolated_user_repo, "a01"),
+    )
+    assert wrong_workflow.status_code == 409
+
+    wrong_owner = api.patch(
+        f"/orders/{order_id}/status",
+        json={"status": "preparing"},
+        headers=login(isolated_user_repo, "o02"),
+    )
+    assert wrong_owner.status_code == 403
+
+    customer_request = api.patch(
+        f"/delivery/orders/{order_id}/status",
+        json={"status": "out_for_delivery"},
+        headers=login(isolated_user_repo, "c01"),
+    )
+    assert customer_request.status_code == 403
+    assert order_repo.get_order(order_id)["status"] == "placed"
+
+
+def test_customer_can_cancel_own_placed_order_once(
+    api, order_repo, isolated_user_repo, isolated_data_dir
+):
+    created = order_repo.create_order(make_order())
+    headers = login(isolated_user_repo, "c01")
+
+    response = api.post(f"/orders/{created['id']}/cancel", headers=headers)
+    assert response.status_code == 200
+    assert response.json()["status"] == "cancelled"
+    assert OrderRepository(data_dir=isolated_data_dir).get_order(created["id"])[
+        "status"
+    ] == "cancelled"
+    readable_order = api.get(f"/orders/{created['id']}", headers=headers)
+    assert readable_order.status_code == 200
+    assert readable_order.json()["id"] == created["id"]
+    assert readable_order.json()["delivery_address"] == created["delivery_address"]
+
+    retry = api.post(f"/orders/{created['id']}/cancel", headers=headers)
+    assert retry.status_code == 409
+    assert order_repo.get_order(created["id"])["status"] == "cancelled"
+
+    progressed_order = order_repo.create_order(make_order())
+    api.patch(
+        f"/orders/{progressed_order['id']}/status",
+        json={"status": "preparing"},
+        headers=login(isolated_user_repo, "a01"),
+    )
+    progressed_cancel = api.post(
+        f"/orders/{progressed_order['id']}/cancel",
+        headers=headers,
+    )
+    assert progressed_cancel.status_code == 409
+    assert order_repo.get_order(progressed_order["id"])["status"] == "preparing"
+
+
+def test_customer_cannot_cancel_another_customers_order(
+    api, order_repo, isolated_user_repo
+):
+    created = order_repo.create_order(make_order(customer_id="c01"))
+
+    response = api.post(
+        f"/orders/{created['id']}/cancel",
+        headers=login(isolated_user_repo, "c02"),
+    )
+
+    assert response.status_code == 403
+    assert order_repo.get_order(created["id"])["status"] == "placed"
+
+
+def test_restaurant_order_access_is_scoped_to_owner_or_admin(
+    api, order_repo, isolated_user_repo
+):
+    created = order_repo.create_order(make_order())
+
+    owner_response = api.get(
+        "/restaurants/r01/orders",
+        headers=login(isolated_user_repo, "o01"),
+    )
+    assert owner_response.status_code == 200
+    assert [order["id"] for order in owner_response.json()] == [created["id"]]
+    assert api.get(
+        f"/orders/{created['id']}",
+        headers=login(isolated_user_repo, "o01"),
+    ).status_code == 200
+
+    wrong_owner_response = api.get(
+        "/restaurants/r01/orders",
+        headers=login(isolated_user_repo, "o02"),
+    )
+    assert wrong_owner_response.status_code == 403
+
+    admin_response = api.get(
+        "/restaurants/r01/orders",
+        headers=login(isolated_user_repo, "a01"),
+    )
+    assert admin_response.status_code == 200
+
+
+def test_assigned_staff_can_transition_orders_but_unassigned_staff_cannot(
+    api, order_repo, monkeypatch
+):
+    assigned_staff = SupportStaff(
+        id="s01",
+        username="staff",
+        name="Assigned Staff",
+        email="staff@example.com",
+        password="hashed",
+        hash_salt="salt",
+        account_is_active=True,
+        assigned_restaurants=["r01"],
+    )
+    monkeypatch.setitem(
+        app.dependency_overrides,
+        get_current_user,
+        lambda: assigned_staff,
+    )
+    assigned_order = order_repo.create_order(make_order())
+    assigned_response = api.patch(
+        f"/orders/{assigned_order['id']}/status",
+        json={"status": "preparing"},
+    )
+    assert assigned_response.status_code == 200
+
+    unassigned_order = order_repo.create_order(make_order(restaurant_id="r02"))
+    unassigned_response = api.patch(
+        f"/orders/{unassigned_order['id']}/status",
+        json={"status": "preparing"},
+    )
+    assert unassigned_response.status_code == 403
+    assert order_repo.get_order(unassigned_order["id"])["status"] == "placed"
+
+
+def test_legacy_order_without_status_can_advance(api, order_repo, isolated_user_repo):
+    legacy_data = make_order()
+    legacy_data.pop("status")
+    created = order_repo.create_order(legacy_data)
+
+    response = api.patch(
+        f"/orders/{created['id']}/status",
+        json={"status": "preparing"},
+        headers=login(isolated_user_repo, "a01"),
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "preparing"

@@ -50,6 +50,8 @@ class Developer(User):
 class SupportStaff(User):
     """Class to hold the account information for the workers who will actually make and deliver orders"""
 
+    assigned_restaurants: List[str] = Field(default_factory=list)
+
 
 #############################################################################################################
 ## Authentication Enumeration
@@ -169,3 +171,5 @@ class DeveloperCreate(UserCreate):
 
 class SupportStaffCreate(UserCreate):
     """Pydantic model for holdiong the information required to create a new Support Staff"""
+
+    assigned_restaurants: List[str] = Field(default_factory=list)
