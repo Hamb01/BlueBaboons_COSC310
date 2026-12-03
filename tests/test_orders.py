@@ -70,6 +70,92 @@ def test_unknown_order_is_404(api, isolated_user_repo):
     assert api.get("/orders/o99", headers=login(isolated_user_repo, "c01")).status_code == 404
 
 
+def test_customer_can_change_their_order_address(
+    api, order_repo, isolated_data_dir, isolated_user_repo
+):
+    created = order_repo.create_order(make_order(customer_id="c01"))
+    other_order = order_repo.create_order(make_order(customer_id="c01"))
+    default_address = isolated_user_repo.get_user_data_from_id("c01").address
+    new_address = "42 New Street, Lake Country, BC"
+
+    response = api.patch(
+        f"/orders/{created['id']}/delivery-address",
+        json={"delivery_address": new_address},
+        headers=login(isolated_user_repo, "c01"),
+    )
+
+    assert response.status_code == 200
+    assert response.json()["delivery_address"] == new_address
+    assert api.get(
+        f"/orders/{created['id']}", headers=login(isolated_user_repo, "c01")
+    ).json()["delivery_address"] == new_address
+    assert OrderRepository(data_dir=isolated_data_dir).get_order(
+        created["id"]
+    )["delivery_address"] == new_address
+    assert (
+        order_repo.get_order(other_order["id"])["delivery_address"]
+        == other_order["delivery_address"]
+    )
+    assert isolated_user_repo.get_user_data_from_id("c01").address == default_address
+
+
+def test_invalid_order_address_is_rejected_without_saving(
+    api, order_repo, isolated_user_repo
+):
+    created = order_repo.create_order(make_order(customer_id="c01"))
+
+    response = api.patch(
+        f"/orders/{created['id']}/delivery-address",
+        json={"delivery_address": "   "},
+        headers=login(isolated_user_repo, "c01"),
+    )
+
+    assert response.status_code == 422
+    assert (
+        order_repo.get_order(created["id"])["delivery_address"]
+        == created["delivery_address"]
+    )
+
+
+def test_customer_cannot_change_another_customers_order_address(
+    api, order_repo, isolated_user_repo
+):
+    created = order_repo.create_order(make_order(customer_id="c01"))
+
+    response = api.patch(
+        f"/orders/{created['id']}/delivery-address",
+        json={"delivery_address": "42 New Street, Lake Country, BC"},
+        headers=login(isolated_user_repo, "c02"),
+    )
+
+    assert response.status_code == 403
+    assert (
+        order_repo.get_order(created["id"])["delivery_address"]
+        == created["delivery_address"]
+    )
+
+
+@pytest.mark.parametrize("status", ["dispatched", "delivered", "cancelled"])
+def test_order_address_cannot_change_after_dispatch_or_terminal_status(
+    api, order_repo, isolated_user_repo, status
+):
+    created = order_repo.create_order(make_order(customer_id="c01"))
+    created["status"] = status
+    order_repo.store.save(order_repo.orders)
+
+    response = api.patch(
+        f"/orders/{created['id']}/delivery-address",
+        json={"delivery_address": "42 New Street, Lake Country, BC"},
+        headers=login(isolated_user_repo, "c01"),
+    )
+
+    assert response.status_code == 409
+    assert (
+        order_repo.get_order(created["id"])["delivery_address"]
+        == created["delivery_address"]
+    )
+
+
 def test_my_orders_only_has_mine_newest_first(api, order_repo, isolated_user_repo):
     order_repo.create_order(make_order(created_at="2026-11-01T10:00:00+00:00"))
     order_repo.create_order(make_order(customer_id="c02"))

@@ -271,3 +271,15 @@ This document records externally assisted content, AI tooling, and design assist
 - Asked both AIs to explain what their code did, ensuring I understood it before writing it into the project.
 - Ensured tests fulfill all requirements and that any new tests were helpful and functional.
 - Verified all tests passed.
+
+## Added Frontend Functionality 2026-12-02
+- **Tool / Assistant:** Copilot 
+- **Scope / Assistance:**
+- Asked Copilot to add the ability for a user to change their order address to the frontend.
+- Copilot also created a test in test_frontend that checks if the implementation works.
+
+- **Verificaton**
+- Verified frontend functionality was indeed accurate with backend code.
+- Ensured Copilot's test fuctioned and properly tested the frontend feature it implemented.
+- Asked Copilot to explain its code, ensuring I and the team understood what it did in order to get the feature to function in the frontend.
+

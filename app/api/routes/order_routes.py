@@ -7,7 +7,7 @@ from app.api.deps import (
     get_current_active_customer,
     get_order_service,
 )
-from app.schemas.order_schema import Order
+from app.schemas.order_schema import Order, OrderDeliveryAddressUpdate
 from app.services.checkout_service import CheckoutService
 from app.services.order_service import OrderService
 
@@ -82,3 +82,34 @@ def get_order(
 ) -> Order:
     """Get one order."""
     return service.get_order(order_id, user)
+
+
+@router.patch(
+    "/orders/{order_id}/delivery-address",
+    response_model=Order,
+    status_code=status.HTTP_200_OK,
+    summary="Change Order Delivery Address",
+    description=(
+        "Changes the delivery address on the authenticated customer's order "
+        "while it is still placed and has not been dispatched."
+    ),
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {"description": "Not signed in"},
+        status.HTTP_403_FORBIDDEN: {"description": "This is another customer's order"},
+        status.HTTP_404_NOT_FOUND: {"description": "Order not found"},
+        status.HTTP_409_CONFLICT: {
+            "description": "The order has been dispatched or is in a terminal state"
+        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "description": "Delivery address is missing or invalid"
+        },
+    },
+)
+def update_order_delivery_address(
+    order_id: str,
+    payload: OrderDeliveryAddressUpdate,
+    user=Depends(get_current_active_customer),
+    service: OrderService = Depends(get_order_service),
+) -> Order:
+    """Update an eligible order's delivery address."""
+    return service.update_delivery_address(order_id, payload.delivery_address, user)
