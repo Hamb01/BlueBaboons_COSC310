@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 OrderStatus = Literal[
     "placed",
@@ -43,6 +43,8 @@ class OrderStatusUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     status: OrderStatus
+
+
 class OrderDeliveryAddressUpdate(BaseModel):
     """Request body for changing an order's delivery address."""
 
