@@ -23,7 +23,6 @@ ORDER_TRANSITIONS = {
     "cancelled": set(),
 }
 ORDER_SERVICE_STATUSES = {"preparing", "ready"}
-DELIVERY_SERVICE_STATUSES = {"out_for_delivery", "delivered"}
 
 
 class OrderService:
@@ -60,7 +59,7 @@ class OrderService:
     ) -> list[Order]:
         """List orders for a restaurant the user is permitted to access."""
         self.restaurant_repository.get_restaurant_data(restaurant_id)
-        self._authorize_restaurant_access(restaurant_id, current_user)
+        self.authorize_restaurant_access(restaurant_id, current_user)
         return [
             Order.model_validate(order)
             for order in self.repository.list_orders_for_restaurant(restaurant_id)
@@ -74,17 +73,7 @@ class OrderService:
             raise CheckoutConflictError(
                 "This order status must be changed through its owning workflow."
             )
-        return self.transition_status_helper(order_id, new_status, current_user)
-
-    def transition_delivery_status(
-        self, order_id: str, new_status: OrderStatus, current_user: User
-    ) -> Order:
-        """Advance an order through delivery-owned lifecycle states."""
-        if new_status not in DELIVERY_SERVICE_STATUSES:
-            raise CheckoutConflictError(
-                "This is not a delivery-owned order status."
-            )
-        return self.transition_status_helper(order_id, new_status, current_user)
+        return self.apply_status_transition(order_id, new_status, current_user)
 
     def cancel_order(self, order_id: str, current_user: User) -> Order:
         """Cancel the customer's own order while it is still placed."""
@@ -106,9 +95,10 @@ class OrderService:
         updated_order = self.repository.update_order_status(order_id, "cancelled")
         return Order.model_validate(updated_order)
 
-    def transition_status_helper(
+    def apply_status_transition(
         self, order_id: str, new_status: OrderStatus, current_user: User
     ) -> Order:
+        """Validate, authorize, and persist a valid lifecycle transition."""
         order_data = self.repository.get_order(order_id)
         self.authorize_restaurant_access(order_data["restaurant_id"], current_user)
 
