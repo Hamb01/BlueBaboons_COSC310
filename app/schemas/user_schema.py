@@ -79,6 +79,13 @@ class UserLogin(BaseModel):
     password: int | float | str = Field(..., description="Password associated with the user") # allowing many types because we will ensure it matches later
 
 
+class OAuth2TokenResponse(BaseModel):
+    """Standard OAuth2 token response returned after successful login."""
+
+    access_token: str
+    token_type: str = "bearer"
+
+
 class UserResponse(BaseModel):
     """Pydantic Model dictating the response to the create user endpoint"""
     username: str = Field(..., description="username for the account")

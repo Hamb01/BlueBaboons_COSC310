@@ -271,3 +271,16 @@ This document records externally assisted content, AI tooling, and design assist
 - Asked both AIs to explain what their code did, ensuring I understood it before writing it into the project.
 - Ensured tests fulfill all requirements and that any new tests were helpful and functional.
 - Verified all tests passed.
+
+
+# M3
+- **Tool / Assistant:** Github Copilot
+- **Scope / Assistance:**
+- Asked Copilot to alter the swagger UI so that the authorize button only required a username and a password be given
+- I changed how our dependency wiring worked so that it would be compadible with swagger
+- I then had Copilot go through and make sure that all of our modules/endpoints used these new dependencies instead of the old ones
+
+- **Verificaton**
+- I Carefully reviewed Copilot's generated code
+- I also had copilot explain the reasoning of all of it's changes to me, and theser changes matched my understanding of how we should be using swaggerUI (based on their documentation)
+- All tests passed and i also played around with the UI and all of the buttons that itried in the /docs section worked

@@ -21,7 +21,7 @@ from app.services.restaurant_service import RestaurantService
 from app.services.user_service import UserService
 
 # Tell fastapi to expect an Authentication header without auto-rejecting with 422
-user_token = OAuth2PasswordBearer(tokenUrl="token", auto_error=False)
+user_token = OAuth2PasswordBearer(tokenUrl="auth/login", auto_error=False)
 
 
 def get_health_repository() -> HealthRepository:
