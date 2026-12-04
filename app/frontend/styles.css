@@ -197,6 +197,10 @@ dialog::backdrop { background: rgb(8 20 31 / .55); backdrop-filter: blur(2px); }
 .modal[open] { animation: pop .25s var(--ease); }
 .modal form { display: grid; gap: 14px; padding: 24px; }
 .customer-fields { display: grid; gap: 14px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.specialty-fields { display: grid; gap: 10px; margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-control); min-width: 0; }
+.specialty-fields[hidden] { display: none; }
+.specialty-fields legend { padding: 0 6px; color: var(--muted); font-size: 14px; font-weight: 600; }
+.specialty-fields select[multiple] { min-height: 112px; }
 .form-status:empty { display: none; }
 .modal-head, .drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .demo-accounts { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }

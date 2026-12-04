@@ -1,7 +1,7 @@
 """Schemas for all types of users"""
 
 from enum import Enum
-from typing import Dict, List, Any, Optional, Annotated, Literal
+from typing import Dict, List, Any, Optional, Annotated, Literal, Union
 from pydantic import BaseModel, Field, StringConstraints, field_validator, ConfigDict, EmailStr
 from app.schemas.cart_schema import Cart
 
@@ -193,3 +193,57 @@ class DeliveryDriverCreate(UserCreate):
     """Pydantic model for creating a delivery driver account."""
 
     assigned_restaurants: List[str] = Field(default_factory=list)
+
+
+class RestaurantAdminRegistration(RestaurantAdminCreate):
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["admin"]
+
+
+class RestaurantOwnerRegistration(RestaurantOwnerCreate):
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["owner"]
+    managed_restaurants: List[str] = Field(default_factory=list)
+    owned_restaurants: List[str] = Field(default_factory=list)
+
+
+class DeveloperRegistration(DeveloperCreate):
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["developer"]
+
+
+class DeliveryDriverRegistration(DeliveryDriverCreate):
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["delivery_driver"]
+
+
+SpecialtyAccountCreate = Annotated[
+    Union[
+        RestaurantAdminRegistration,
+        RestaurantOwnerRegistration,
+        DeveloperRegistration,
+        DeliveryDriverRegistration,
+    ],
+    Field(discriminator="role"),
+]
+
+
+class SpecialtyAccountResponse(BaseModel):
+    """Public identity and approval state for a specialty account."""
+
+    id: str
+    username: str
+    role: Literal["admin", "owner", "developer", "delivery_driver"]
+    account_is_active: bool
+
+
+class PendingSpecialtyAccount(SpecialtyAccountResponse):
+    """Safe, limited view of an inactive specialty account awaiting approval."""
+
+    name: str
+    email: str
+    restaurant_ids: List[str] = Field(default_factory=list)

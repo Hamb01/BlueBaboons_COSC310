@@ -61,6 +61,19 @@ def test_frontend_has_sign_in_and_cart(client: TestClient):
     assert 'id="customer-deactivation-form"' in page
 
 
+def test_frontend_exposes_specialty_registration_and_approvals(client: TestClient):
+    page = client.get('/ui/').text
+    script = client.get('/ui/app.js').text
+    for role in ('admin', 'owner', 'developer', 'delivery_driver'):
+        assert f'<option value="{role}">' in page
+    assert 'id="open-specialty-registration"' in page
+    assert 'id="specialty-form"' in page
+    assert 'id="open-approvals"' in page
+    assert '/users/specialty' in script
+    assert '/users/pending-approvals' in script
+    assert '/activate' in script
+
+
 def test_frontend_delivery_controls_call_delivery_endpoints(client: TestClient):
     page = client.get('/ui/').text
     script = client.get('/ui/app.js').text

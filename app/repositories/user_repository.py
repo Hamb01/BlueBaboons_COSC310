@@ -161,6 +161,16 @@ class UserRepository:
                 str(self.master_file), "Data is in the wrong form"
             ) from exc
 
+    def list_pending_special_users(self) -> list[User]:
+        """Return inactive non-customer accounts awaiting approval."""
+        self.users = self.store.load()
+        return [
+            self.get_user_data_from_id(user_id)
+            for user_id, data in self.users.items()
+            if user_id[:1] in {"a", "o", "d", "s"}
+            and data.get("account_is_active") is False
+        ]
+
     def check_login_info(self, login_info: UserLogin, userdata: User) -> bool:
         """
         check_login_info()
@@ -481,7 +491,7 @@ class UserRepository:
             data.update({
                 "id": user_id,
                 "account_is_active": False,
-                "reason_for_deactivation": "User Account may be approved by Developer",
+                "reason_for_deactivation": "Awaiting developer approval",
             })
             created_user = RestaurantOwner.model_validate(data)
         elif isinstance(new_user, RestaurantAdminCreate):
@@ -489,7 +499,7 @@ class UserRepository:
             data.update({
                 "id": user_id,
                 "account_is_active": False,
-                "reason_for_deactivation": "User Account may be approved by Developer or Restaurant Owner",
+                "reason_for_deactivation": "Awaiting approval by a restaurant owner or developer",
             })
             created_user = RestaurantAdmin.model_validate(data)
         elif isinstance(new_user, DeveloperCreate):
@@ -497,7 +507,7 @@ class UserRepository:
             data.update({
                 "id": user_id,
                 "account_is_active": False,
-                "reason_for_deactivation": "User Account may be approved by Developer",
+                "reason_for_deactivation": "Awaiting developer approval",
             })
             created_user = Developer.model_validate(data)
         elif isinstance(new_user, DeliveryDriverCreate):
@@ -505,7 +515,7 @@ class UserRepository:
             data.update({
                 "id": user_id,
                 "account_is_active": False,
-                "reason_for_deactivation": "User Account may be approved by Developer or Restaurant Admin",
+                "reason_for_deactivation": "Awaiting approval by a restaurant owner or developer",
             })
             created_user = DeliveryDriver.model_validate(data)
         else:

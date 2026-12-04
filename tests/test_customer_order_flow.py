@@ -12,7 +12,7 @@ from app.repositories.delivery_repository import DeliveryRepository
 from app.repositories.order_repository import OrderRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.order_schema import Order
-from app.schemas.user_schema import SupportStaff
+from app.schemas.user_schema import DeliveryDriver
 
 
 @pytest.fixture
@@ -184,11 +184,11 @@ def test_full_customer_order_delivery_and_reporting_workflow(
     delivery = delivery_response.json()
     assert delivery["delivery_address"] == updated_address["address"]
 
-    driver = SupportStaff(
+    driver = DeliveryDriver(
         id="s01",
-        username="delivery-staff",
-        name="Delivery Staff",
-        email="staff@example.com",
+        username="delivery-driver",
+        name="Delivery Driver",
+        email="driver@example.com",
         password="hashed",
         hash_salt="salt",
         account_is_active=True,

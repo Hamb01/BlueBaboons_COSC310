@@ -13,6 +13,9 @@ const loginDialog = $('#login-dialog');
 const loginForm = $('#login-form');
 const customerDialog = $('#customer-dialog');
 const customerForm = $('#customer-form');
+const specialtyDialog = $('#specialty-dialog');
+const specialtyForm = $('#specialty-form');
+const approvalsDialog = $('#approvals-dialog');
 const profileFields = ['name', 'email', 'address', 'city', 'province', 'postal_code'];
 let editingProfile = false;
 const cartDialog = $('#cart-dialog');
@@ -146,6 +149,7 @@ function showSignedOut() {
   $('#sign-out').hidden = true;
   $('#open-orders').hidden = true;
   $('#open-customer-management').hidden = true;
+  $('#open-approvals').hidden = true;
   $('#open-cart').hidden = false;
   $('#create-restaurant').hidden = true;
   setCartCount(0);
@@ -168,6 +172,7 @@ async function refreshAccount() {
   $('#sign-up').hidden = true;
   $('#open-profile').hidden = user.role !== 'customer';
   $('#sign-out').hidden = false;
+  $('#open-approvals').hidden = !['owner', 'developer'].includes(user.role);
   if (user.role === 'customer') {
     $('#open-customer-management').hidden = true;
     $('#open-orders').hidden = false;
@@ -262,6 +267,7 @@ async function openCustomerForm(profile) {
   $('#customer-title').textContent = title;
   $('#save-customer').textContent = profile ? 'Save changes' : title;
   $('#customer-password').hidden = profile;
+  $('#open-specialty-registration').hidden = profile;
   customerInputs.password.disabled = profile;
   customerInputs.username.readOnly = profile;
   $('#deactivate-customer').hidden = true;
@@ -319,6 +325,206 @@ customerForm.addEventListener('submit', async event => {
     setCustomerFormBusy(false);
   }
 });
+
+let specialtyRestaurantsPromise = null;
+
+async function updateSpecialtyFields() {
+  const role = specialtyForm.elements.role.value;
+  const managedSection = $('#specialty-managed-restaurants');
+  const assignedSection = $('#specialty-assigned-restaurants');
+  const managedSelect = specialtyForm.elements.managed_restaurants;
+  const assignedSelect = specialtyForm.elements.assigned_restaurants;
+  const needsManaged = role === 'admin';
+  const needsAssigned = role === 'delivery_driver';
+
+  managedSection.hidden = !needsManaged;
+  managedSelect.disabled = !needsManaged;
+  managedSelect.required = needsManaged;
+  assignedSection.hidden = !needsAssigned;
+  assignedSelect.disabled = !needsAssigned;
+  assignedSelect.required = needsAssigned;
+  $('#specialty-error').textContent = '';
+  if (!needsManaged && !needsAssigned) return;
+
+  managedSelect.disabled = true;
+  assignedSelect.disabled = true;
+  try {
+    if (!specialtyRestaurantsPromise) {
+      specialtyRestaurantsPromise = request('/restaurants').catch(error => {
+        specialtyRestaurantsPromise = null;
+        throw error;
+      });
+    }
+    const restaurants = await specialtyRestaurantsPromise;
+    if (specialtyForm.elements.role.value !== role) return;
+    for (const select of [managedSelect, assignedSelect]) {
+      const selectedValues = new Set(
+        Array.from(select.selectedOptions, option => option.value),
+      );
+      select.replaceChildren(...restaurants.map(restaurant => {
+        const option = element('option', restaurant.name);
+        option.value = restaurant.id;
+        option.selected = selectedValues.has(restaurant.id);
+        return option;
+      }));
+    }
+    managedSelect.disabled = !needsManaged;
+    assignedSelect.disabled = !needsAssigned;
+  } catch (error) {
+    $('#specialty-error').textContent = error.message;
+  }
+}
+
+function openSpecialtyForm() {
+  customerDialog.close();
+  specialtyForm.reset();
+  $('#specialty-error').textContent = '';
+  updateSpecialtyFields();
+  specialtyDialog.showModal();
+}
+
+$('#open-specialty-registration').addEventListener('click', openSpecialtyForm);
+$('#close-specialty').addEventListener('click', () => specialtyDialog.close());
+specialtyForm.elements.role.addEventListener('change', updateSpecialtyFields);
+
+specialtyForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const role = specialtyForm.elements.role.value;
+  const payload = {
+    role,
+    username: specialtyForm.elements.username.value.trim(),
+    name: specialtyForm.elements.name.value.trim(),
+    email: specialtyForm.elements.email.value.trim(),
+    password: specialtyForm.elements.password.value,
+  };
+  if (role === 'admin') {
+    payload.managed_restaurants = Array.from(
+      specialtyForm.elements.managed_restaurants.selectedOptions,
+      option => option.value,
+    );
+  } else if (role === 'owner') {
+    payload.managed_restaurants = [];
+    payload.owned_restaurants = [];
+  } else if (role === 'delivery_driver') {
+    payload.assigned_restaurants = Array.from(
+      specialtyForm.elements.assigned_restaurants.selectedOptions,
+      option => option.value,
+    );
+  }
+
+  const submit = $('#submit-specialty');
+  submit.disabled = true;
+  $('#close-specialty').disabled = true;
+  $('#specialty-error').textContent = '';
+  try {
+    await request('/users/specialty', jsonBody('POST', payload));
+    specialtyDialog.close();
+    specialtyForm.reset();
+    loginForm.reset();
+    loginForm.elements.username.value = payload.username;
+    $('#login-error').textContent = '';
+    $('#login-status').textContent =
+      'Account request submitted. It remains inactive until approved.';
+    loginDialog.showModal();
+    loginForm.elements.password.focus();
+  } catch (error) {
+    $('#specialty-error').textContent = error.message;
+  } finally {
+    submit.disabled = false;
+    $('#close-specialty').disabled = false;
+  }
+});
+
+const approvalsList = $('#approvals-list');
+const approvalsFeedback = $('#approvals-feedback');
+let approvalsRequest = 0;
+
+const specialtyRoleLabels = {
+  admin: 'Restaurant admin',
+  owner: 'Restaurant owner',
+  developer: 'Developer',
+  delivery_driver: 'Delivery driver',
+};
+
+function setApprovalsFeedback(message, isError = false) {
+  approvalsFeedback.textContent = message;
+  approvalsFeedback.classList.toggle('error', isError);
+}
+
+async function refreshPendingApprovals() {
+  const requestId = ++approvalsRequest;
+  const refresh = $('#refresh-approvals');
+  refresh.disabled = true;
+  approvalsList.setAttribute('aria-busy', 'true');
+  setApprovalsFeedback('');
+  try {
+    const accounts = await authRequest('/users/pending-approvals');
+    if (requestId !== approvalsRequest || !approvalsDialog.open) return;
+    if (accounts.length === 0) {
+      approvalsList.replaceChildren(
+        element('p', 'No accounts are waiting for your approval.', 'empty-state'),
+      );
+      return;
+    }
+
+    approvalsList.replaceChildren(...accounts.map(account => {
+      const card = element('article', undefined, 'order-card');
+      const header = element('header');
+      header.append(
+        element('strong', account.name),
+        element('span', specialtyRoleLabels[account.role] || account.role),
+      );
+      card.append(
+        header,
+        element('p', `${account.username} · ${account.email}`, 'order-meta'),
+      );
+      if (account.restaurant_ids.length) {
+        card.append(element(
+          'p',
+          `Restaurants: ${account.restaurant_ids.join(', ')}`,
+          'order-meta',
+        ));
+      }
+      const approve = button('Approve account', 'primary small', 'user-check');
+      approve.addEventListener('click', async () => {
+        approve.disabled = true;
+        try {
+          await authRequest(
+            `/users/${encodeURIComponent(account.id)}/activate`,
+            {method: 'PATCH'},
+          );
+          showMessage(`${account.name}'s account is now active.`);
+          await refreshPendingApprovals();
+        } catch (error) {
+          setApprovalsFeedback(error.message, true);
+          approve.disabled = false;
+        }
+      });
+      card.append(approve);
+      return card;
+    }));
+  } catch (error) {
+    if (requestId === approvalsRequest) {
+      approvalsList.replaceChildren();
+      setApprovalsFeedback(error.message, true);
+    }
+  } finally {
+    if (requestId === approvalsRequest) {
+      approvalsList.removeAttribute('aria-busy');
+      refresh.disabled = false;
+    }
+  }
+}
+
+function openApprovals() {
+  approvalsList.replaceChildren();
+  approvalsDialog.showModal();
+  refreshPendingApprovals();
+}
+
+$('#open-approvals').addEventListener('click', openApprovals);
+$('#refresh-approvals').addEventListener('click', refreshPendingApprovals);
+$('#close-approvals').addEventListener('click', () => approvalsDialog.close());
 
 $('#deactivate-customer').addEventListener('click', async () => {
   if (!window.confirm('Deactivate your account? You will be signed out.')) return;
@@ -906,15 +1112,18 @@ async function refreshDeliveryManagement(restaurant, container) {
 for (const dialog of [
   cartDialog,
   ordersDialog,
+  approvalsDialog,
   loginDialog,
   editor,
   menuItemEditor,
   customerDeactivationDialog,
+  specialtyDialog,
 ]) {
   dialog.addEventListener('click', event => {
     const saving = (dialog === editor && $('#save-restaurant').disabled)
       || (dialog === menuItemEditor && $('#save-menu-item').disabled)
-      || (dialog === customerDeactivationDialog && $('#deactivate-customer').disabled);
+      || (dialog === customerDeactivationDialog && $('#deactivate-customer').disabled)
+      || (dialog === specialtyDialog && $('#submit-specialty').disabled);
     if (event.target === dialog && !saving) dialog.close();
   });
 }
