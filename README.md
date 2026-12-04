@@ -71,6 +71,12 @@ Profile address changes apply to future delivery orders. Open **My orders** to
 see the address saved for each order. You can change an eligible order's
 destination individually with **Change address**.
 
+**My orders** shows order status and available delivery progress, including the
+driver's name after assignment. Use **Refresh** to check for updates.
+You can cancel an order while it is **Placed**. If the order has already moved
+on, the UI shows the server's response and refreshes the history. Delivered and
+cancelled orders stay visible.
+
 Stop the container with `docker compose stop`. Resume with `docker compose start`.
 Use `docker compose down` to remove the stack. Use `docker compose up --build`
 after code changes to build the updated application.

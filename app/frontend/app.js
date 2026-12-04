@@ -468,15 +468,42 @@ $('#checkout').addEventListener('click', async () => {
 });
 
 // ---------------------------------------------------------------- orders
+const ordersList = $('#orders-list');
+const ordersRefresh = $('#refresh-orders');
+const ordersFeedback = $('#orders-feedback');
+let ordersRequest = 0;
+
+const orderPath = order => `/orders/${encodeURIComponent(order.id)}`;
+const orderStatusLabel = status => (status || 'placed').replaceAll('_', ' ').replace(/^./, letter => letter.toUpperCase());
+
+function formatAddressSnapshot(address) {
+  return [address.address, address.city, [address.province, address.postal_code].filter(Boolean).join(' ')]
+    .filter(Boolean).join(', ');
+}
+
 function formatDeliveryAddress(order) {
   const details = order.checkout_delivery_address_details;
-  if (!details || order.delivery_address !== details.address) return order.delivery_address;
-  return [details.address, details.city, [details.province, details.postal_code].filter(Boolean).join(' ')]
-    .filter(Boolean).join(', ');
+  return details && order.delivery_address === details.address
+    ? formatAddressSnapshot(details)
+    : order.delivery_address;
+}
+
+async function renderDeliveryProgress(order, progress) {
+  try {
+    const delivery = await authRequest(`${orderPath(order)}/delivery`);
+    const driver = delivery.driver_name ? ` · Driver: ${delivery.driver_name}` : '';
+    progress.textContent = `Delivery: ${orderStatusLabel(delivery.status)}${driver}`;
+  } catch (error) {
+    progress.textContent = error.status === 404
+      ? order.status === 'ready' ? 'Delivery has not been scheduled yet.' : 'Delivery details are unavailable.'
+      : error.message;
+    progress.classList.toggle('error', error.status !== 404);
+  }
 }
 
 function renderOrderCard(order) {
   const card = element('article', undefined, 'order-card');
+  card.dataset.orderId = order.id;
   const head = element('header');
   head.append(
     element('span', order.restaurant_name || restaurantsById.get(order.restaurant_id)?.name || order.restaurant_id),
@@ -494,21 +521,77 @@ function renderOrderCard(order) {
   const isPickup = order.fulfillment_method === 'pickup';
   address.append(
     element('strong', isPickup ? 'Pickup address: ' : 'Delivery address: '),
-    document.createTextNode(isPickup ? order.pickup_address : formatDeliveryAddress(order)),
+    document.createTextNode((isPickup ? order.pickup_address : formatDeliveryAddress(order)) || 'Unavailable'),
   );
   card.append(
     head,
     items,
-    element('span', `Order ${order.id}, ${order.status}${when ? `, ${when}` : ''}`, 'order-meta'),
+    element('span', `Order ${order.id} · ${orderStatusLabel(order.status)}${when ? ` · ${when}` : ''}`, 'order-meta'),
     address,
   );
 
-  if (!isPickup && order.status === 'placed') {
-    const edit = button('Change address', 'ghost small', 'map-pin');
-    edit.addEventListener('click', () => editOrderAddress(order, card));
-    card.append(edit);
+  if (!isPickup && order.checkout_delivery_address &&
+      order.checkout_delivery_address !== order.delivery_address) {
+    const original = order.checkout_delivery_address_details
+      ? formatAddressSnapshot(order.checkout_delivery_address_details)
+      : order.checkout_delivery_address;
+    card.append(element('p', `Address at checkout: ${original}`, 'order-address order-meta'));
+  }
+  if (!isPickup && ['ready', 'out_for_delivery', 'delivered'].includes(order.status)) {
+    const progress = element('p', 'Loading delivery progress…', 'order-progress');
+    card.append(progress);
+    renderDeliveryProgress(order, progress);
+  }
+
+  if (order.status === 'placed') {
+    const actions = element('fieldset', undefined, 'order-actions');
+    if (!isPickup) {
+      const edit = button('Change address', 'ghost small', 'map-pin');
+      edit.addEventListener('click', () => editOrderAddress(order, card));
+      actions.append(edit);
+    }
+    const cancel = button('Cancel order', 'ghost small danger');
+    cancel.addEventListener('click', () => cancelOrder(order, card, actions));
+    actions.append(cancel);
+    card.append(actions);
   }
   return card;
+}
+
+function setOrdersFeedback(message, isError = false) {
+  ordersFeedback.textContent = message;
+  ordersFeedback.classList.toggle('error', isError);
+}
+
+async function cancelOrder(order, card, actions) {
+  if (!window.confirm(`Cancel order ${order.id}?`)) return;
+  actions.disabled = true;
+  setOrdersFeedback('');
+  let message;
+  let isError = false;
+  try {
+    const cancelled = await authRequest(`${orderPath(order)}/cancel`, {method: 'POST'});
+    card.replaceWith(renderOrderCard(cancelled));
+    message = `Order ${order.id} cancelled.`;
+  } catch (error) {
+    isError = true;
+    message = error.message;
+    if (error.status !== 409) {
+      actions.disabled = false;
+      setOrdersFeedback(message, true);
+      return;
+    }
+  }
+
+  try {
+    await refreshOrders();
+  } catch {
+    message += ' Could not refresh orders. Try Refresh.';
+    isError = true;
+  } finally {
+    actions.disabled = false;
+  }
+  setOrdersFeedback(message, isError);
 }
 
 function editOrderAddress(order, card) {
@@ -546,7 +629,7 @@ function editOrderAddress(order, card) {
     error.textContent = '';
     try {
       const updatedOrder = await authRequest(
-        `/orders/${encodeURIComponent(order.id)}/delivery-address`,
+        `${orderPath(order)}/delivery-address`,
         jsonBody('PATCH', {delivery_address: deliveryAddress}),
       );
       card.replaceWith(renderOrderCard(updatedOrder));
@@ -564,21 +647,41 @@ function editOrderAddress(order, card) {
   input.select();
 }
 
-async function openOrders() {
-  const list = $('#orders-list');
-  list.replaceChildren(element('div', undefined, 'skeleton'), element('div', undefined, 'skeleton'));
-  ordersDialog.showModal();
+async function refreshOrders() {
+  const requestId = ++ordersRequest;
+  ordersRefresh.disabled = true;
+  ordersList.setAttribute('aria-busy', 'true');
   try {
     const orders = await authRequest('/customers/me/orders');
-    list.replaceChildren();
-    if (orders.length === 0) list.append(element('p', 'No orders yet. Your first one will show up here.', 'empty-state'));
+    if (requestId !== ordersRequest || !ordersDialog.open) return;
     orders.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
-    for (const order of orders) list.append(renderOrderCard(order));
-  } catch (error) {
-    list.replaceChildren(element('p', error.message, 'error'));
+    ordersList.replaceChildren(...(orders.length
+      ? orders.map(renderOrderCard)
+      : [element('p', 'No orders yet. Your first one will show up here.', 'empty-state')]));
+  } finally {
+    if (requestId === ordersRequest) {
+      ordersRefresh.disabled = false;
+      ordersList.removeAttribute('aria-busy');
+    }
   }
 }
 
+async function refreshOrdersFromButton() {
+  setOrdersFeedback('');
+  try {
+    await refreshOrders();
+  } catch (error) {
+    setOrdersFeedback(error.message, true);
+  }
+}
+
+function openOrders() {
+  ordersList.replaceChildren();
+  ordersDialog.showModal();
+  refreshOrdersFromButton();
+}
+
+ordersRefresh.addEventListener('click', refreshOrdersFromButton);
 $('#open-orders').addEventListener('click', openOrders);
 $('#close-orders').addEventListener('click', () => ordersDialog.close());
 

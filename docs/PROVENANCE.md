@@ -352,3 +352,14 @@ This document records externally assisted content, AI tooling, and design assist
 - **Verification:** All 245 pytest cases passed on Python 3.12. Codex used Chrome
   to verify registration, validation and duplicate feedback, sign-in, profile
   edits, two distinct saved order addresses after reload, and deactivation.
+
+## Customer order tracking and cancellation for issue #166
+
+- **Tool / Assistant:** OpenAI Codex
+- **Scope / Assistance:** Connected My orders to the existing delivery tracking
+  and cancellation endpoints. Added a refresh control, rendered saved order
+  details, and refreshed the history after cancellation or a state conflict.
+- **Verification:** All 245 tests passed on Python 3.12. At a mobile viewport
+  in Chrome, Codex verified checkout, pickup cancellation, a rejected
+  cancellation after the order advanced, driver assignment and delivery
+  progress, and the delivered and cancelled orders after reload.
