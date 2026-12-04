@@ -2,9 +2,8 @@
 """Business logic for user authentication and authorization."""
 
 from decimal import Decimal
-from threading import RLock
-
 from pydantic import ValidationError
+from app.repositories.jsonstore import data_lock, serialized
 from app.repositories.user_repository import UserRepository
 from app.schemas.user_schema import (
     AccountStatusAndRole,
@@ -37,7 +36,7 @@ from app.core.exceptions import (
 class UserService:
     """Service layer containing business logic relating to the users of the system"""
 
-    _balance_lock = RLock()
+    _balance_lock = data_lock
 
     def __init__(self, repository: UserRepository):
         self.repository = repository
@@ -78,6 +77,7 @@ class UserService:
 
         return self.repository.generate_web_token(actual_user_data.id)
 
+    @serialized
     def update_customer(
         self, id_to_update: str, updated_data: CustomerUpdate, current_user: User
     ) -> CustomerResponse:
@@ -110,6 +110,7 @@ class UserService:
         if current_user.id != id_to_update:
             raise UserNotAuthorizedError
 
+        self.repository.users = self.repository.store.load()
         # Make sure the id belongs to a customer (ids starting with 'c'),
         # since only customers have address/city/province/postal_code fields.
         customer_data = self.repository.get_user_data_from_id(id_to_update)
@@ -305,11 +306,21 @@ class UserService:
 
         return True
 
-    def charge_customer(self, customer_id: str, amount: Decimal) -> None:
+    def charge_customer(
+        self, customer_id: str, amount: Decimal, transaction_id: str | None = None
+    ) -> None:
         """Subtract an order amount from a customer's persisted balance."""
         if amount < 0:
             raise InvalidRequestError("A customer charge cannot be negative.")
-        self._change_customer_balance(customer_id, -amount)
+        self._change_customer_balance(customer_id, -amount, transaction_id, "_checkout_charges")
+
+    def reverse_checkout_charge(
+        self, customer_id: str, amount: Decimal, transaction_id: str
+    ) -> None:
+        """Restore a checkout debit and remove its marker in the same write."""
+        self._change_customer_balance(
+            customer_id, amount, transaction_id, "_checkout_charges", reverse=True
+        )
 
     def refund_customer(
         self,
@@ -323,14 +334,17 @@ class UserService:
         self._change_customer_balance(
             customer_id,
             amount,
-            refund_transaction_id=transaction_id,
+            transaction_id=transaction_id,
         )
 
     def _change_customer_balance(
         self,
         customer_id: str,
         change: Decimal,
-        refund_transaction_id: str | None = None,
+        transaction_id: str | None = None,
+        ledger: str = "_refund_transactions",
+        *,
+        reverse: bool = False,
     ) -> None:
         with self._balance_lock:
             current_users = self.repository.store.load()
@@ -340,22 +354,21 @@ class UserService:
                 raise InvalidRequestError("Only customers have a balance.")
 
             customer_data = current_users[customer_id]
-            refund_transactions = customer_data.get("_refund_transactions", {})
-            if not isinstance(refund_transactions, dict):
-                raise InvalidRequestError("The customer's refund ledger is invalid.")
-            if refund_transaction_id is not None:
-                if not refund_transaction_id.strip():
-                    raise InvalidRequestError(
-                        "A refund transaction ID cannot be empty."
-                    )
-                if refund_transaction_id in refund_transactions:
-                    prior_amount = Decimal(
-                        str(refund_transactions[refund_transaction_id])
-                    )
-                    if prior_amount != change:
+            transactions = customer_data.get(ledger, {})
+            if not isinstance(transactions, dict):
+                raise InvalidRequestError("The customer's balance ledger is invalid.")
+            if transaction_id is not None:
+                if not transaction_id.strip():
+                    raise InvalidRequestError("A balance transaction ID cannot be empty.")
+                if transaction_id in transactions:
+                    expected = -change if reverse else change
+                    if Decimal(str(transactions[transaction_id])) != expected:
                         raise InvalidRequestError(
-                            "A refund transaction ID cannot be reused for another amount."
+                            "A balance transaction ID cannot be reused for another amount."
                         )
+                    if not reverse:
+                        return
+                elif reverse:
                     return
 
             current_balance = Decimal(str(customer.balance))
@@ -365,18 +378,20 @@ class UserService:
                     required=float(-change),
                     available=float(current_balance),
                 )
-            if change == 0 and refund_transaction_id is None:
+            if change == 0 and transaction_id is None:
                 return
 
             updated_customer = {
                 **customer_data,
                 "balance": float(new_balance),
             }
-            if refund_transaction_id is not None:
-                updated_customer["_refund_transactions"] = {
-                    **refund_transactions,
-                    refund_transaction_id: str(change),
-                }
+            if transaction_id is not None:
+                updated_transactions = dict(transactions)
+                if reverse:
+                    del updated_transactions[transaction_id]
+                else:
+                    updated_transactions[transaction_id] = str(change)
+                updated_customer[ledger] = updated_transactions
             updated_users = {**current_users, customer_id: updated_customer}
             self.repository.store.save(updated_users)
             self.repository.users = updated_users

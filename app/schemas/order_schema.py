@@ -39,9 +39,11 @@ class Order(BaseModel):
     id: str = Field(..., description="Order id, e.g. o01")
     customer_id: str
     restaurant_id: str
+    restaurant_name: str | None = None
     status: OrderStatus = "placed"
     fulfillment_method: FulfillmentMethod = "delivery"
     delivery_address: str | None = None
+    checkout_delivery_address: str | None = None
     pickup_address: str | None = None
     items: list[OrderItem]
     subtotal: float = Field(..., ge=0)

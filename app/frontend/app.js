@@ -364,7 +364,7 @@ function renderOrderCard(order) {
   const card = element('article', undefined, 'order-card');
   const head = element('header');
   head.append(
-    element('span', restaurantsById.get(order.restaurant_id)?.name || order.restaurant_id),
+    element('span', order.restaurant_name || restaurantsById.get(order.restaurant_id)?.name || order.restaurant_id),
     element('span', money(order.total)),
   );
   const items = element('ul');
