@@ -1,4 +1,6 @@
 fastapi>=0.110.0
+# FastAPI 0.165.1 uses the OpenTelemetry logging signature from before 1.46.
+opentelemetry-api>=1.45.3,<1.46
 uvicorn[standard]>=0.28.0
 pydantic>=2.6.0
 pydantic[email]>=2.6.0
