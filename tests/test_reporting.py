@@ -1,8 +1,10 @@
-"""Reporting service tests."""
+"""Order reporting service and API tests."""
 
 import pytest
 
+from app.api.deps import get_current_user, get_order_repository
 from app.core.exceptions import UserNotAuthorizedError
+from app.main import app
 from app.repositories.order_repository import OrderRepository
 from app.schemas.report_schema import OrderReportsResponse
 from app.schemas.user_schema import (
@@ -18,6 +20,21 @@ from app.services.reporting_service import ReportingService
 def reporting_service(empty_isolated_data_dir):
     repository = OrderRepository(data_dir=empty_isolated_data_dir)
     return ReportingService(repository), repository
+
+
+@pytest.fixture
+def order_repo(isolated_data_dir):
+    repository = OrderRepository(data_dir=isolated_data_dir)
+    repository.store.save({})
+    repository.orders = {}
+    return repository
+
+
+@pytest.fixture
+def reporting_api(client, order_repo):
+    app.dependency_overrides[get_order_repository] = lambda: order_repo
+    app.dependency_overrides.pop(get_current_user, None)
+    return client
 
 
 def make_order(
@@ -54,6 +71,10 @@ def make_admin():
         account_is_active=True,
         managed_restaurants=[],
     )
+
+
+def login(user_repo, user_id):
+    return {"Authorization": f"Bearer {user_repo.generate_web_token(user_id)}"}
 
 
 def test_reports_use_delivered_orders_and_sort_ties_without_writing(
@@ -169,3 +190,84 @@ def test_only_restaurant_admins_can_access_reports(reporting_service):
     for user in denied_users:
         with pytest.raises(UserNotAuthorizedError):
             service.get_order_reports(user)
+
+
+def test_restaurant_admin_can_get_order_reports(
+    reporting_api, order_repo, isolated_user_repo
+):
+    order_repo.create_order(
+        {
+            "customer_id": "c01",
+            "restaurant_id": "r01",
+            "status": "delivered",
+            "total": 12.5,
+            "items": [
+                {
+                    "menu_item_id": "m01",
+                    "name": "Beef Taco",
+                    "quantity": 2,
+                }
+            ],
+        }
+    )
+    order_repo.create_order(
+        {
+            "customer_id": "c01",
+            "restaurant_id": "r01",
+            "status": "cancelled",
+            "total": 50.0,
+            "items": [
+                {
+                    "menu_item_id": "m01",
+                    "name": "Beef Taco",
+                    "quantity": 10,
+                }
+            ],
+        }
+    )
+
+    response = reporting_api.get(
+        "/reports/orders",
+        headers=login(isolated_user_repo, "a01"),
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "revenue_by_restaurant": [{"restaurant_id": "r01", "revenue": 12.5}],
+        "most_ordered_items": [
+            {
+                "restaurant_id": "r01",
+                "menu_item_id": "m01",
+                "name": "Beef Taco",
+                "quantity": 2,
+            }
+        ],
+        "order_counts_by_status": [
+            {"status": "cancelled", "count": 1},
+            {"status": "delivered", "count": 1},
+        ],
+    }
+
+
+def test_order_reports_require_authentication_and_restaurant_admin(
+    reporting_api, isolated_user_repo
+):
+    developer = Developer(
+        id="d01",
+        username="developer",
+        name="Developer",
+        email="developer@example.com",
+        password="hashed",
+        hash_salt="salt",
+        account_is_active=True,
+    )
+    isolated_user_repo.users[developer.id] = developer.model_dump()
+    isolated_user_repo.store.save(isolated_user_repo.users)
+
+    assert reporting_api.get("/reports/orders").status_code == 401
+    for user_id in ("c01", "o01", "d01"):
+        response = reporting_api.get(
+            "/reports/orders",
+            headers=login(isolated_user_repo, user_id),
+        )
+        assert response.status_code == 403
