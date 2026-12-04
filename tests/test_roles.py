@@ -27,9 +27,12 @@ def role_client(tmp_path):
 
 def sign_in(client, user_id):
     username, password = LOGINS[user_id]
-    response = client.post("/auth/login", json={"username": username, "password": password})
+    response = client.post(
+        "/auth/login",
+        data={"username": username, "password": password},
+    )
     assert response.status_code == 200
-    return {"Authorization": f"Bearer {response.json()}"}
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 
 def test_seed_restaurants_belong_to_seed_owners(role_client):

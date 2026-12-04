@@ -1,16 +1,17 @@
 """API routes for user collection and detail operations."""
 
 from fastapi import APIRouter, Depends, status
+from fastapi.security import OAuth2PasswordRequestForm
 
 from app.api.deps import get_user_service
-from app.schemas.user_schema import UserLogin
+from app.schemas.user_schema import OAuth2TokenResponse
 from app.services.user_service import UserService
 
 router = APIRouter(tags=["Authentication"])
 
 
 @router.post("/auth/login", 
-    response_model=str,
+    response_model=OAuth2TokenResponse,
     status_code=status.HTTP_200_OK,
         description="Verifies user credentials and returns a json web token" \
         "This token can be passed in the authentication header to authorize future requests",
@@ -20,7 +21,7 @@ router = APIRouter(tags=["Authentication"])
         },
 )
 def user_login(
-    login_info: UserLogin,
+    login_info: OAuth2PasswordRequestForm = Depends(),
     service: UserService = Depends(get_user_service),
 ):
     """
@@ -46,4 +47,7 @@ def user_login(
             persistence layer had an error in it
         ValidationEror -> the information passed was in an incorrect form
     """
-    return service.user_login(login_info)
+    return {
+        "access_token": service.user_login(login_info),
+        "token_type": "bearer",
+    }

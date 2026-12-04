@@ -107,10 +107,12 @@ def test_full_checkout_flow_creates_order_and_closes_cart(
     starting_balance = isolated_user_repo.get_user_data_from_id("c01").balance
     login_response = checkout_client.post(
         "/auth/login",
-        json={"username": "UserName1", "password": "HardPassword1234"},
+        data={"username": "UserName1", "password": "HardPassword1234"},
     )
     assert login_response.status_code == 200
-    headers = {"Authorization": f"Bearer {login_response.json()}"}
+    headers = {
+        "Authorization": f"Bearer {login_response.json()['access_token']}"
+    }
 
     customer_response = checkout_client.get("/customers/me", headers=headers)
     assert customer_response.status_code == 200
@@ -169,10 +171,12 @@ def test_checkout_rejects_mixed_restaurants_and_orders_first_cart(
     """Test mixed-restaurant rejection and the address"""
     login_response = checkout_client.post(
         "/auth/login",
-        json={"username": "UserName1", "password": "HardPassword1234"},
+        data={"username": "UserName1", "password": "HardPassword1234"},
     )
     assert login_response.status_code == 200
-    headers = {"Authorization": f"Bearer {login_response.json()}"}
+    headers = {
+        "Authorization": f"Bearer {login_response.json()['access_token']}"
+    }
     customer = checkout_client.get("/customers/me", headers=headers).json()
     menus = [
         checkout_client.get("/restaurants/r01/menu"),

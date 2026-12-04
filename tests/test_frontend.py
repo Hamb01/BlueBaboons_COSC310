@@ -69,7 +69,10 @@ def test_frontend_sign_in_and_cart_flow(client: TestClient, isolated_data_dir):
     app.dependency_overrides[get_cart_repository] = lambda: CartRepository(data_dir=isolated_data_dir)
     app.dependency_overrides.pop(get_current_user, None)
 
-    token = client.post('/auth/login', json={'username': 'UserName1', 'password': 'HardPassword1234'}).json()
+    token = client.post(
+        '/auth/login',
+        data={'username': 'UserName1', 'password': 'HardPassword1234'},
+    ).json()['access_token']
     headers = {'Authorization': f'Bearer {token}'}
 
     me = client.get('/customers/me', headers=headers)

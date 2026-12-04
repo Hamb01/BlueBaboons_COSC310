@@ -174,10 +174,15 @@ loginForm.addEventListener('submit', async event => {
   submit.disabled = true;
   $('#login-error').textContent = '';
   try {
-    const token = await request('/auth/login', jsonBody('POST', {
-      username: loginForm.elements.username.value.trim(),
-      password: loginForm.elements.password.value,
-    }));
+    const tokenResponse = await request('/auth/login', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: new URLSearchParams({
+        username: loginForm.elements.username.value.trim(),
+        password: loginForm.elements.password.value,
+      }),
+    });
+    const token = tokenResponse.access_token;
     setToken(token);
     loginDialog.close();
     loginForm.reset();

@@ -272,6 +272,8 @@ This document records externally assisted content, AI tooling, and design assist
 - Ensured tests fulfill all requirements and that any new tests were helpful and functional.
 - Verified all tests passed.
 
+
+## Milestone 3
 ## Added Frontend Functionality 2026-12-02
 - **Tool / Assistant:** Copilot 
 - **Scope / Assistance:**
@@ -282,4 +284,17 @@ This document records externally assisted content, AI tooling, and design assist
 - Verified frontend functionality was indeed accurate with backend code.
 - Ensured Copilot's test fuctioned and properly tested the frontend feature it implemented.
 - Asked Copilot to explain its code, ensuring I and the team understood what it did in order to get the feature to function in the frontend.
+
+
+## Fixing SwaggerUI's authorize button 2026-12-03
+- **Tool / Assistant:** Github Copilot
+- **Scope / Assistance:**
+- Asked Copilot to alter the swagger UI so that the authorize button only required a username and a password be given
+- I changed how our dependency wiring worked so that it would be compadible with swagger
+- I then had Copilot go through and make sure that all of our modules/endpoints used these new dependencies instead of the old ones
+
+- **Verificaton**
+- I Carefully reviewed Copilot's generated code
+- I also had copilot explain the reasoning of all of it's changes to me, and theser changes matched my understanding of how we should be using swaggerUI (based on their documentation)
+- All tests passed and i also played around with the UI and all of the buttons that itried in the /docs section worked
 
