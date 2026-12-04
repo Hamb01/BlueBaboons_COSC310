@@ -15,6 +15,7 @@ from app.repositories.user_repository import UserRepository
 from app.schemas.delivery_schema import (
     CustomerDeliveryResponse,
     Delivery,
+    DeliveryDriver,
     DeliveryStatus,
 )
 from app.schemas.order_schema import Order, OrderStatus
@@ -75,6 +76,31 @@ class DeliveryService:
         )
         self._authorize_operator(order_data, current_user)
         return Delivery.model_validate(delivery_data)
+
+    def list_restaurant_deliveries(
+        self, restaurant_id: str, current_user: User
+    ) -> list[Delivery]:
+        """List delivery records for a restaurant the user may access."""
+        self.order_service.restaurant_repository.get_restaurant_data(restaurant_id)
+        self.order_service.authorize_restaurant_access(restaurant_id, current_user)
+        orders = self.order_service.repository.list_orders_for_restaurant(restaurant_id)
+        deliveries = self.delivery_repository.list_deliveries_for_orders(
+            {order["id"] for order in orders}
+        )
+        return [Delivery.model_validate(delivery) for delivery in deliveries]
+
+    def list_restaurant_drivers(
+        self, restaurant_id: str, current_user: User
+    ) -> list[DeliveryDriver]:
+        """List eligible active drivers for a restaurant the user may access."""
+        self.order_service.restaurant_repository.get_restaurant_data(restaurant_id)
+        self.order_service.authorize_restaurant_access(restaurant_id, current_user)
+        return [
+            DeliveryDriver(user_id=driver.id, name=driver.name)
+            for driver in self.user_repository.list_active_support_staff_for_restaurant(
+                restaurant_id
+            )
+        ]
 
     def get_customer_delivery(
         self, order_id: str, current_user: User

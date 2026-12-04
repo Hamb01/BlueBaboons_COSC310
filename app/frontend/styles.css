@@ -236,6 +236,16 @@ dialog::backdrop { background: rgb(8 20 31 / .55); backdrop-filter: blur(2px); }
 .order-address-form { display: grid; gap: 8px; }
 .order-address-field { display: grid; gap: 6px; color: var(--muted); font-size: 14px; font-weight: 600; }
 .order-address-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.delivery-management { display: grid; gap: 16px; }
+.operations-panel { display: grid; gap: 10px; }
+.operations-panel + .operations-panel { padding-top: 16px; border-top: 1px solid var(--line); }
+.operations-title { font-size: 17px; }
+.delivery-management-list { display: grid; gap: 10px; }
+.delivery-card { display: grid; gap: 8px; padding: 16px; border-radius: var(--r-card); background: var(--surface-2); }
+.delivery-card header { display: flex; justify-content: space-between; gap: 12px; }
+.delivery-card header span { color: var(--muted); font-size: 14px; font-weight: 600; }
+.delivery-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.delivery-actions select { width: auto; min-width: min(220px, 100%); }
 
 .site-footer { max-width: 1240px; width: 100%; margin: 0 auto; padding: 24px; display: flex; justify-content: space-between; gap: 16px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); }
 

@@ -143,6 +143,24 @@ class UserRepository:
                 str(self.master_file), "Data is in the wrong form"
             ) from exc
 
+    def list_active_support_staff_for_restaurant(
+        self, restaurant_id: str
+    ) -> list[SupportStaff]:
+        """Return active support staff assigned to the requested restaurant."""
+        self.users = self.store.load()
+        try:
+            return [
+                SupportStaff.model_validate(data)
+                for user_id, data in self.users.items()
+                if user_id.startswith("s")
+                and data.get("account_is_active", False)
+                and restaurant_id in data.get("assigned_restaurants", [])
+            ]
+        except ValidationError as exc:
+            raise BadDataInPersistenceLayerError(
+                str(self.master_file), "Data is in the wrong form"
+            ) from exc
+
     def check_login_info(self, login_info: UserLogin, userdata: User) -> bool:
         """
         check_login_info()

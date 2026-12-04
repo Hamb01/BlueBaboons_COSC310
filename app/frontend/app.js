@@ -104,6 +104,12 @@ const isCustomer = () => session()?.role === 'customer';
 const isStaff = () => ['owner', 'admin', 'developer'].includes(session()?.role);
 const isAdmin = () => ['admin', 'developer'].includes(session()?.role);
 
+function canManageDeliveries(restaurant) {
+  const user = session();
+  return user?.role === 'admin'
+    || (user?.role === 'owner' && restaurant.owner_id === user.id);
+}
+
 function canManage(restaurant) {
   const user = session();
   if (!user) return false;
@@ -691,6 +697,211 @@ ordersRefresh.addEventListener('click', refreshOrdersFromButton);
 $('#open-orders').addEventListener('click', openOrders);
 $('#close-orders').addEventListener('click', () => ordersDialog.close());
 
+let deliveryManagementRequest = 0;
+
+function renderOrderManagement(restaurant, container, orders) {
+  const panel = element('section', undefined, 'operations-panel');
+  panel.append(element('h3', 'Order preparation', 'operations-title'));
+  const list = element('div', undefined, 'delivery-management-list');
+  const activeOrders = orders
+    .filter(order => ['placed', 'preparing', 'ready'].includes(order.status))
+    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+
+  if (activeOrders.length === 0) {
+    list.append(element('p', 'No active orders for this restaurant.', 'empty-state'));
+  }
+
+  for (const order of activeOrders) {
+    const card = element('article', undefined, 'delivery-card');
+    const heading = element('header');
+    heading.append(
+      element('strong', `Order ${order.id}`),
+      element('span', orderStatusLabel(order.status)),
+    );
+    const itemSummary = order.items
+      .map(item => `${item.quantity} x ${item.name}`)
+      .join(', ');
+    card.append(
+      heading,
+      element('p', itemSummary, 'order-address'),
+      element('p', `${order.fulfillment_method === 'pickup' ? 'Pickup' : 'Delivery'} · ${money(order.total)}`, 'order-meta'),
+    );
+
+    const nextStatus = order.status === 'placed'
+      ? 'preparing'
+      : order.status === 'preparing' ? 'ready' : null;
+    if (nextStatus) {
+      const advance = button(
+        nextStatus === 'preparing' ? 'Start preparing' : 'Mark ready',
+        'primary small',
+        nextStatus === 'preparing' ? 'cooking-pot' : 'check',
+      );
+      advance.addEventListener('click', async () => {
+        advance.disabled = true;
+        try {
+          await authRequest(
+            `${orderPath(order)}/status`,
+            jsonBody('PATCH', {status: nextStatus}),
+          );
+          showMessage(`Order ${order.id} is now ${orderStatusLabel(nextStatus).toLowerCase()}.`);
+          await refreshDeliveryManagement(restaurant, container);
+        } catch (error) {
+          showMessage(error.message, true);
+          advance.disabled = false;
+        }
+      });
+      card.append(advance);
+    }
+    list.append(card);
+  }
+  panel.append(list);
+  return panel;
+}
+
+function renderDeliveryManagement(restaurant, container, orders, deliveries, drivers) {
+  const deliveriesByOrder = new Map(deliveries.map(delivery => [delivery.order_id, delivery]));
+  const panel = element('section', undefined, 'operations-panel');
+  panel.append(element('h3', 'Delivery assignments', 'operations-title'));
+  const list = element('div', undefined, 'delivery-management-list');
+  const relevantOrders = orders.filter(order =>
+    order.fulfillment_method !== 'pickup'
+    && (deliveriesByOrder.has(order.id) || order.status === 'ready'));
+
+  if (relevantOrders.length === 0) {
+    list.append(element('p', 'No delivery orders are ready to manage yet.', 'empty-state'));
+  }
+
+  for (const order of relevantOrders) {
+    const delivery = deliveriesByOrder.get(order.id);
+    const card = element('article', undefined, 'delivery-card');
+    const heading = element('header');
+    heading.append(
+      element('strong', `Order ${order.id}`),
+      element('span', delivery ? orderStatusLabel(delivery.status) : 'Ready for delivery'),
+    );
+    card.append(
+      heading,
+      element('p', delivery?.delivery_address || formatDeliveryAddress(order), 'order-address'),
+    );
+
+    if (!delivery) {
+      const create = button('Schedule delivery', 'primary small', 'map-pin');
+      create.addEventListener('click', async () => {
+        create.disabled = true;
+        try {
+          await authRequest(`${orderPath(order)}/delivery`, {method: 'POST'});
+          showMessage(`Delivery scheduled for order ${order.id}.`);
+          await refreshDeliveryManagement(restaurant, container);
+        } catch (error) {
+          showMessage(error.message, true);
+          create.disabled = false;
+        }
+      });
+      card.append(create);
+    } else {
+      const driverName = delivery.assigned_driver?.name || 'Not assigned';
+      card.append(element('p', `Driver: ${driverName}`, 'order-meta'));
+      const actions = element('div', undefined, 'delivery-actions');
+
+      if (['pending', 'assigned'].includes(delivery.status)) {
+        const driverSelect = document.createElement('select');
+        driverSelect.setAttribute('aria-label', `Driver for order ${order.id}`);
+        driverSelect.append(new Option('Choose a driver', ''));
+        for (const driver of drivers) {
+          driverSelect.append(new Option(driver.name, driver.user_id));
+        }
+        if (delivery.assigned_driver) {
+          driverSelect.value = delivery.assigned_driver.user_id;
+        }
+        const assign = button(delivery.assigned_driver ? 'Change driver' : 'Assign driver', 'ghost small');
+        assign.disabled = drivers.length === 0;
+        assign.addEventListener('click', async () => {
+          if (!driverSelect.value) {
+            showMessage('Choose a driver first.', true);
+            driverSelect.focus();
+            return;
+          }
+          assign.disabled = true;
+          try {
+            await authRequest(
+              `/deliveries/${encodeURIComponent(delivery.id)}/driver`,
+              jsonBody('PATCH', {driver_id: driverSelect.value}),
+            );
+            showMessage(`Driver assigned to order ${order.id}.`);
+            await refreshDeliveryManagement(restaurant, container);
+          } catch (error) {
+            showMessage(error.message, true);
+            assign.disabled = false;
+          }
+        });
+        actions.append(driverSelect, assign);
+        if (drivers.length === 0) {
+          card.append(element('p', 'No active drivers are assigned to this restaurant.', 'order-meta'));
+        }
+      }
+
+      const nextStatus = delivery.status === 'assigned'
+        ? 'out_for_delivery'
+        : delivery.status === 'out_for_delivery' ? 'delivered' : null;
+      if (nextStatus) {
+        const update = button(
+          nextStatus === 'delivered' ? 'Mark delivered' : 'Dispatch delivery',
+          'primary small',
+          nextStatus === 'delivered' ? 'check' : 'bicycle',
+        );
+        update.addEventListener('click', async () => {
+          update.disabled = true;
+          try {
+            await authRequest(
+              `/deliveries/${encodeURIComponent(delivery.id)}/status`,
+              jsonBody('PATCH', {status: nextStatus}),
+            );
+            showMessage(`Order ${order.id} is ${orderStatusLabel(nextStatus).toLowerCase()}.`);
+            await refreshDeliveryManagement(restaurant, container);
+          } catch (error) {
+            showMessage(error.message, true);
+            update.disabled = false;
+          }
+        });
+        actions.append(update);
+      }
+      if (actions.childElementCount) card.append(actions);
+    }
+    list.append(card);
+  }
+  panel.append(list);
+  container.replaceChildren(
+    renderOrderManagement(restaurant, container, orders),
+    panel,
+  );
+}
+
+async function refreshDeliveryManagement(restaurant, container) {
+  const requestId = ++deliveryManagementRequest;
+  const refresh = container.previousElementSibling?.querySelector('[data-refresh-deliveries]');
+  if (refresh) refresh.disabled = true;
+  container.setAttribute('aria-busy', 'true');
+  try {
+    const restaurantPath = `/restaurants/${encodeURIComponent(restaurant.id)}`;
+    const [orders, deliveries, drivers] = await Promise.all([
+      authRequest(`${restaurantPath}/orders`),
+      authRequest(`${restaurantPath}/deliveries`),
+      authRequest(`${restaurantPath}/delivery-drivers`),
+    ]);
+    if (requestId !== deliveryManagementRequest || !container.isConnected) return;
+    renderDeliveryManagement(restaurant, container, orders, deliveries, drivers);
+  } catch (error) {
+    if (requestId === deliveryManagementRequest && container.isConnected) {
+      container.replaceChildren(element('p', error.message, 'error'));
+    }
+  } finally {
+    if (requestId === deliveryManagementRequest && container.isConnected) {
+      container.removeAttribute('aria-busy');
+      if (refresh) refresh.disabled = false;
+    }
+  }
+}
+
 // Close drawers and modals when the backdrop is clicked.
 for (const dialog of [
   cartDialog,
@@ -880,7 +1091,25 @@ async function showRestaurant(id) {
       addMenuItem.addEventListener('click', () => openMenuItemEditor(restaurant.id));
       menuHeading.append(addMenuItem);
     }
-    details.replaceChildren(head, meta, menuHeading, menu);
+    const content = [head, meta, menuHeading, menu];
+    let deliveryManagement = null;
+    if (canManageDeliveries(restaurant)) {
+      const deliveryHeading = element('div', undefined, 'menu-heading delivery-management-heading');
+      deliveryHeading.append(element('h3', 'Orders & deliveries', 'menu-title'));
+      const refreshDeliveries = button('Refresh', 'ghost small', 'arrow-clockwise');
+      refreshDeliveries.dataset.refreshDeliveries = 'true';
+      deliveryHeading.append(refreshDeliveries);
+      deliveryManagement = element('section', undefined, 'delivery-management');
+      deliveryManagement.setAttribute('aria-label', 'Restaurant orders and deliveries');
+      deliveryManagement.append(element('p', 'Loading deliveries…', 'order-meta'));
+      refreshDeliveries.addEventListener('click', () =>
+        refreshDeliveryManagement(restaurant, deliveryManagement));
+      content.push(deliveryHeading, deliveryManagement);
+    }
+    details.replaceChildren(...content);
+    if (deliveryManagement) {
+      refreshDeliveryManagement(restaurant, deliveryManagement);
+    }
     if (window.matchMedia('(max-width: 820px)').matches) details.scrollIntoView({block: 'start'});
     try {
       const items = await request(`${path}/menu`);

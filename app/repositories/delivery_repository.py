@@ -43,6 +43,17 @@ class DeliveryRepository:
         ]
         return matches[-1] if matches else None
 
+    def list_deliveries_for_orders(
+        self, order_ids: set[str]
+    ) -> list[Dict[str, Any]]:
+        """Return persisted deliveries linked to the requested orders."""
+        self.deliveries = self.store.load()
+        return [
+            delivery
+            for delivery in self.deliveries.values()
+            if delivery.get("order_id") in order_ids
+        ]
+
     def get_active_delivery_for_order(
         self, order_id: str
     ) -> Optional[Dict[str, Any]]:

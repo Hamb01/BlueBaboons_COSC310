@@ -60,6 +60,19 @@ def test_delivery_lifecycle_and_customer_tracking(
     assert delivery["order_id"] == order["id"]
     assert delivery["delivery_address"] == order["delivery_address"]
 
+    listed_deliveries = client.get(
+        "/restaurants/r01/deliveries",
+        headers=admin_headers,
+    )
+    assert listed_deliveries.status_code == 200
+    assert [item["id"] for item in listed_deliveries.json()] == [delivery["id"]]
+    owner_deliveries = client.get(
+        "/restaurants/r01/deliveries",
+        headers=auth_headers(isolated_user_repo, "o01"),
+    )
+    assert owner_deliveries.status_code == 200
+    assert [item["id"] for item in owner_deliveries.json()] == [delivery["id"]]
+
     operator_details = client.get(
         f"/deliveries/{delivery['id']}",
         headers=admin_headers,
@@ -95,6 +108,13 @@ def test_delivery_lifecycle_and_customer_tracking(
     )
     isolated_user_repo.users[staff.id] = staff.model_dump()
     isolated_user_repo.store.save(isolated_user_repo.users)
+
+    available_drivers = client.get(
+        "/restaurants/r01/delivery-drivers",
+        headers=admin_headers,
+    )
+    assert available_drivers.status_code == 200
+    assert available_drivers.json() == [{"user_id": staff.id, "name": staff.name}]
 
     assigned = client.patch(
         f"/deliveries/{delivery['id']}/driver",
@@ -194,6 +214,11 @@ def test_other_restaurant_operator_cannot_assign_or_dispatch(
         headers=other_operator_headers,
     )
     assert dispatch.status_code == 403
+    listed_deliveries = client.get(
+        "/restaurants/r01/deliveries",
+        headers=other_operator_headers,
+    )
+    assert listed_deliveries.status_code == 403
 
     saved_delivery = DeliveryRepository(data_dir=isolated_data_dir).get_delivery(
         delivery_id

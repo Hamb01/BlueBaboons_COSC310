@@ -61,6 +61,21 @@ def test_frontend_has_sign_in_and_cart(client: TestClient):
     assert 'id="customer-deactivation-form"' in page
 
 
+def test_frontend_delivery_controls_call_delivery_endpoints(client: TestClient):
+    page = client.get('/ui/').text
+    script = client.get('/ui/app.js').text
+    assert '<option value="delivery">Delivery</option>' in page
+    assert '<option value="pickup">Pickup</option>' in page
+    assert '/delivery-drivers' in script
+    assert 'Schedule delivery' in script
+    assert 'Start preparing' in script
+    assert 'Mark ready' in script
+    assert "jsonBody('PATCH', {status: nextStatus})" in script
+    assert '/driver`' in script
+    assert '/status`' in script
+    assert 'Orders & deliveries' in script
+
+
 def test_frontend_admin_controls_call_management_endpoints(client: TestClient):
     script = client.get('/ui/app.js').text
     assert '/menu`' in script
