@@ -5,6 +5,10 @@ const details = $('#details');
 const notice = $('#notice');
 const editor = $('#editor');
 const restaurantForm = $('#restaurant-form');
+const menuItemEditor = $('#menu-item-editor');
+const menuItemForm = $('#menu-item-form');
+const customerDeactivationDialog = $('#customer-deactivation-dialog');
+const customerDeactivationForm = $('#customer-deactivation-form');
 const loginDialog = $('#login-dialog');
 const loginForm = $('#login-form');
 const cartDialog = $('#cart-dialog');
@@ -14,6 +18,8 @@ let editingId = null;
 let listRequest = 0;
 let detailRequest = 0;
 let noticeTimer = null;
+let authenticatedUser = null;
+let menuRestaurantId = null;
 
 // Use textContent for API data so names are always displayed as text.
 function element(tag, text, className) {
@@ -86,23 +92,13 @@ function setToken(token) {
   } catch { /* Private browsing: stay signed in until the page closes. */ }
 }
 
-// Read the user id from the token to decide which controls to show.
-// The server still checks every request; this only hides buttons that would be refused.
 function session() {
-  const token = getToken();
-  if (!token) return null;
-  try {
-    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-    if (payload.exp && payload.exp * 1000 < Date.now()) return null;
-    const roles = {c: 'customer', o: 'owner', a: 'admin', d: 'developer', s: 'support'};
-    return {id: payload.id, role: roles[String(payload.id)[0]] || 'customer'};
-  } catch {
-    return null;
-  }
+  return authenticatedUser;
 }
 
 const isCustomer = () => session()?.role === 'customer';
 const isStaff = () => ['owner', 'admin', 'developer'].includes(session()?.role);
+const isAdmin = () => ['admin', 'developer'].includes(session()?.role);
 
 function canManage(restaurant) {
   const user = session();
@@ -132,36 +128,46 @@ function setAccountLabel(name, role) {
 }
 
 function showSignedOut() {
+  authenticatedUser = null;
   $('#account').hidden = true;
   $('#sign-in').hidden = false;
   $('#sign-out').hidden = true;
   $('#open-orders').hidden = true;
+  $('#open-customer-management').hidden = true;
   $('#open-cart').hidden = false;
   $('#create-restaurant').hidden = true;
   setCartCount(0);
 }
 
 async function refreshAccount() {
-  const user = session();
-  if (!user) {
-    setToken(null);
+  if (!getToken()) {
     return showSignedOut();
   }
+  try {
+    authenticatedUser = await authRequest('/auth/me');
+  } catch (error) {
+    authenticatedUser = null;
+    showSignedOut();
+    showMessage(error.message, true);
+    return;
+  }
+  const user = session();
   $('#sign-in').hidden = true;
   $('#sign-out').hidden = false;
   if (user.role === 'customer') {
+    $('#open-customer-management').hidden = true;
     $('#open-orders').hidden = false;
     $('#open-cart').hidden = false;
     $('#create-restaurant').hidden = true;
+    setAccountLabel(user.name.split(' ')[0], user.role);
     try {
-      const me = await authRequest('/customers/me');
-      setAccountLabel(me.name.split(' ')[0], 'customer');
       await refreshCart();
     } catch (error) {
-      if (error.status !== 401) showMessage(error.message, true);
+      showMessage(error.message, true);
     }
   } else {
-    setAccountLabel(user.id, user.role);
+    $('#open-customer-management').hidden = !isAdmin();
+    setAccountLabel(user.name.split(' ')[0], user.role);
     $('#open-orders').hidden = true;
     $('#open-cart').hidden = true;
     $('#create-restaurant').hidden = !isStaff();
@@ -468,9 +474,19 @@ $('#open-orders').addEventListener('click', openOrders);
 $('#close-orders').addEventListener('click', () => ordersDialog.close());
 
 // Close drawers and modals when the backdrop is clicked.
-for (const dialog of [cartDialog, ordersDialog, loginDialog, editor]) {
+for (const dialog of [
+  cartDialog,
+  ordersDialog,
+  loginDialog,
+  editor,
+  menuItemEditor,
+  customerDeactivationDialog,
+]) {
   dialog.addEventListener('click', event => {
-    if (event.target === dialog && !(dialog === editor && $('#save-restaurant').disabled)) dialog.close();
+    const saving = (dialog === editor && $('#save-restaurant').disabled)
+      || (dialog === menuItemEditor && $('#save-menu-item').disabled)
+      || (dialog === customerDeactivationDialog && $('#deactivate-customer').disabled);
+    if (event.target === dialog && !saving) dialog.close();
   });
 }
 
@@ -588,6 +604,20 @@ function menuItemCard(restaurant, item, index, path) {
       }
     });
     actions.append(toggle);
+    const remove = button('Delete', 'ghost', 'trash');
+    remove.addEventListener('click', async () => {
+      if (!window.confirm(`Delete ${item.name} from this menu?`)) return;
+      remove.disabled = true;
+      try {
+        await authRequest(`${path}/menu/${encodeURIComponent(item.id)}`, {method: 'DELETE'});
+        showMessage(`${item.name} was removed from the menu.`);
+        await showRestaurant(restaurant.id);
+      } catch (error) {
+        showMessage(error.message, true);
+        remove.disabled = false;
+      }
+    });
+    actions.append(remove);
   }
   card.append(top, element('p', item.description), actions, itemDetails);
   return card;
@@ -625,7 +655,14 @@ async function showRestaurant(id) {
     meta.prepend(statusBadge(restaurant.isOpen));
     const menu = element('div', undefined, 'menu-grid');
     menu.append(element('div', undefined, 'skeleton'), element('div', undefined, 'skeleton'));
-    details.replaceChildren(head, meta, element('h3', 'Menu', 'menu-title'), menu);
+    const menuHeading = element('div', undefined, 'menu-heading');
+    menuHeading.append(element('h3', 'Menu', 'menu-title'));
+    if (canManage(restaurant)) {
+      const addMenuItem = button('Add menu item', 'primary small', 'plus');
+      addMenuItem.addEventListener('click', () => openMenuItemEditor(restaurant.id));
+      menuHeading.append(addMenuItem);
+    }
+    details.replaceChildren(head, meta, menuHeading, menu);
     if (window.matchMedia('(max-width: 820px)').matches) details.scrollIntoView({block: 'start'});
     try {
       const items = await request(`${path}/menu`);
@@ -656,6 +693,82 @@ function openEditor(restaurant = null) {
   }
   editor.showModal();
 }
+
+function openMenuItemEditor(restaurantId) {
+  menuRestaurantId = restaurantId;
+  menuItemForm.reset();
+  menuItemForm.elements.availability.checked = true;
+  $('#menu-item-error').textContent = '';
+  menuItemEditor.showModal();
+}
+
+menuItemForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const save = $('#save-menu-item');
+  save.disabled = true;
+  $('#menu-item-error').textContent = '';
+  try {
+    await authRequest(`/restaurants/${encodeURIComponent(menuRestaurantId)}/menu`, jsonBody('POST', {
+      restaurant_id: menuRestaurantId,
+      name: menuItemForm.elements.name.value.trim(),
+      description: menuItemForm.elements.description.value.trim(),
+      price: Number(menuItemForm.elements.price.value),
+      availability: menuItemForm.elements.availability.checked,
+    }));
+    menuItemEditor.close();
+    showMessage('Menu item added.');
+    await showRestaurant(menuRestaurantId);
+  } catch (error) {
+    $('#menu-item-error').textContent = error.message;
+  } finally {
+    save.disabled = false;
+  }
+});
+
+$('#close-menu-item-editor').addEventListener('click', () => menuItemEditor.close());
+menuItemEditor.addEventListener('cancel', event => {
+  if ($('#save-menu-item').disabled) event.preventDefault();
+});
+
+$('#open-customer-management').addEventListener('click', () => {
+  customerDeactivationForm.reset();
+  $('#customer-deactivation-error').textContent = '';
+  customerDeactivationDialog.showModal();
+});
+
+customerDeactivationForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const customerId = customerDeactivationForm.elements.customer_id.value.trim();
+  if (!customerId) {
+    $('#customer-deactivation-error').textContent = 'Enter a customer ID.';
+    return;
+  }
+  if (!window.confirm(`Deactivate customer ${customerId}?`)) return;
+
+  const deactivate = $('#deactivate-customer');
+  deactivate.disabled = true;
+  $('#customer-deactivation-error').textContent = '';
+  try {
+    const params = new URLSearchParams({
+      reason_for_deactivation: customerDeactivationForm.elements.reason.value.trim(),
+    });
+    await authRequest(
+      `/customers/${encodeURIComponent(customerId)}/deactivate?${params}`,
+      {method: 'POST'},
+    );
+    customerDeactivationDialog.close();
+    showMessage(`Customer ${customerId} deactivated.`);
+  } catch (error) {
+    $('#customer-deactivation-error').textContent = error.message;
+  } finally {
+    deactivate.disabled = false;
+  }
+});
+
+$('#close-customer-deactivation').addEventListener('click', () => customerDeactivationDialog.close());
+customerDeactivationDialog.addEventListener('cancel', event => {
+  if ($('#deactivate-customer').disabled) event.preventDefault();
+});
 
 restaurantForm.addEventListener('submit', async event => {
   event.preventDefault();
