@@ -1,9 +1,11 @@
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier, RLock, local
 
+import pytest
+
 from app.core.exceptions import CheckoutConflictError
 from app.repositories.order_repository import OrderRepository
-from app.schemas.user_schema import RestaurantAdmin
+from app.schemas.user_schema import RestaurantAdmin, SupportStaff
 from app.services.delivery_service import DeliveryService
 from app.services.order_service import OrderService
 
@@ -27,12 +29,12 @@ class TrackingRLock:
         return getattr(self._state, "depth", 0) > 0
 
 
-def test_concurrent_status_updates_validate_under_the_transition_lock(
-    empty_isolated_data_dir, monkeypatch
-):
+@pytest.fixture
+def assigned_delivery(empty_isolated_data_dir):
     order_repository = OrderRepository(data_dir=empty_isolated_data_dir)
-    order_service = OrderService(repository=order_repository)
-    service = DeliveryService(order_service=order_service)
+    service = DeliveryService(
+        order_service=OrderService(repository=order_repository)
+    )
     admin = RestaurantAdmin(
         id="a01",
         username="admin",
@@ -56,9 +58,27 @@ def test_concurrent_status_updates_validate_under_the_transition_lock(
         }
     )
     delivery = service.create_delivery(order["id"], admin)
-    service.delivery_repository.assign_driver(
-        delivery.id, {"user_id": "s01", "name": "Test Driver"}
+    current_driver = SupportStaff(
+        id="s01",
+        username="current-driver",
+        name="Current Driver",
+        email="current@example.com",
+        password="hashed",
+        hash_salt="salt",
+        account_is_active=True,
+        assigned_restaurants=["r01"],
     )
+    service.delivery_repository.assign_driver(
+        delivery.id,
+        {"user_id": current_driver.id, "name": current_driver.name},
+    )
+    return order_repository, service, admin, order, delivery, current_driver
+
+
+def test_concurrent_status_updates_validate_under_the_transition_lock(
+    assigned_delivery, monkeypatch
+):
+    order_repository, service, admin, order, delivery, _ = assigned_delivery
 
     lock = TrackingRLock()
     service._transition_lock = lock
@@ -93,3 +113,69 @@ def test_concurrent_status_updates_validate_under_the_transition_lock(
     )
     assert order_repository.get_order(order["id"])["status"] == "out_for_delivery"
     assert service.operation_store.load() == {}
+
+
+def test_driver_assignment_cannot_race_with_dispatch(
+    assigned_delivery, monkeypatch
+):
+    order_repository, service, admin, order, delivery, current_driver = (
+        assigned_delivery
+    )
+    replacement_driver = SupportStaff(
+        id="s02",
+        username="replacement-driver",
+        name="Replacement Driver",
+        email="replacement@example.com",
+        password="hashed",
+        hash_salt="salt",
+        account_is_active=True,
+        assigned_restaurants=["r01"],
+    )
+    monkeypatch.setattr(
+        service.user_repository,
+        "get_user_data_from_id",
+        lambda _: replacement_driver,
+    )
+
+    lock = TrackingRLock()
+    service._transition_lock = lock
+    original_get_delivery = service.delivery_repository.get_delivery
+    validation_lock_states = []
+
+    def get_delivery(delivery_id):
+        validation_lock_states.append(lock.held_by_current_thread)
+        return original_get_delivery(delivery_id)
+
+    monkeypatch.setattr(service.delivery_repository, "get_delivery", get_delivery)
+    start = Barrier(3)
+
+    def assign_driver():
+        start.wait()
+        try:
+            return service.assign_driver(delivery.id, replacement_driver.id, admin)
+        except CheckoutConflictError:
+            return "conflict"
+
+    def dispatch():
+        start.wait()
+        return service.update_status(delivery.id, "out_for_delivery", admin)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        assignment = executor.submit(assign_driver)
+        dispatch_result = executor.submit(dispatch)
+        start.wait()
+        assignment_result = assignment.result(timeout=5)
+        dispatch_result = dispatch_result.result(timeout=5)
+
+    assert dispatch_result.status == "out_for_delivery"
+    assert validation_lock_states
+    assert all(validation_lock_states)
+
+    saved_delivery = service.delivery_repository.get_delivery(delivery.id)
+    assert saved_delivery["status"] == "out_for_delivery"
+    assert order_repository.get_order(order["id"])["status"] == "out_for_delivery"
+    if assignment_result == "conflict":
+        assert saved_delivery["assigned_driver"]["user_id"] == current_driver.id
+    else:
+        assert assignment_result.status == "assigned"
+        assert saved_delivery["assigned_driver"]["user_id"] == replacement_driver.id
