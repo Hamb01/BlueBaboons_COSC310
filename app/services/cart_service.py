@@ -5,8 +5,10 @@ from typing import Any, Dict, Optional, Protocol
 from app.core.exceptions import (
     CartItemNotFoundError,
     CartRestaurantConflictError,
+    CheckoutConflictError,
     DomainError,
 )
+from app.repositories.jsonstore import serialized
 from app.schemas.cart_schema import (
     Cart,
     CartItemAdd,
@@ -42,6 +44,7 @@ class CartService:
         self.repository = repository
         self.menu_service = menu_service
 
+    @serialized
     def get_active_cart(self, customer_id: str) -> CartResponse:
         """
         get_active_cart
@@ -61,6 +64,7 @@ class CartService:
         """
         return self._to_response(self._get_or_create(customer_id))
 
+    @serialized
     def add_item(self, customer_id: str, payload: CartItemAdd) -> CartResponse:
         """
         add_item
@@ -86,6 +90,7 @@ class CartService:
             DataPersistenceError -> the cart could not be saved
         """
         cart = self._get_or_create(customer_id)
+        self._require_editable(cart)
         item = self.menu_service.get_orderable_item(payload.restaurant_id, payload.menu_item_id)
         if cart.get("restaurant_id") and cart["restaurant_id"] != payload.restaurant_id:
             raise CartRestaurantConflictError(cart["restaurant_id"], payload.restaurant_id)
@@ -104,11 +109,13 @@ class CartService:
         saved = self.repository.save_cart(updated.model_dump())
         return self._to_response(saved)
 
+    @serialized
     def update_item_quantity(self, customer_id: str, menu_item_id: str, payload: CartItemQuantityUpdate) -> CartResponse:
         """Set the quantity of an existing line in the customer's active cart."""
         cart = self.repository.get_active_cart(customer_id)
         if cart is None:
             raise CartItemNotFoundError(menu_item_id)
+        self._require_editable(cart)
 
         items = [dict(line) for line in cart.get("items", [])]
         for line in items:
@@ -122,11 +129,13 @@ class CartService:
         saved = self.repository.save_cart(updated.model_dump())
         return self._to_response(saved)
 
+    @serialized
     def remove_item(self, customer_id: str, menu_item_id: str) -> CartResponse:
         """Remove an existing line from the customer's active cart."""
         cart = self.repository.get_active_cart(customer_id)
         if cart is None:
             raise CartItemNotFoundError(menu_item_id)
+        self._require_editable(cart)
 
         existing_items = cart.get("items", [])
         items = [
@@ -142,15 +151,22 @@ class CartService:
         saved = self.repository.save_cart(updated.model_dump())
         return self._to_response(saved)
 
+    @serialized
     def clear_cart(self, customer_id: str) -> CartResponse:
         """Empty the customer's active cart and release its restaurant association."""
         cart = self.repository.get_active_cart(customer_id)
         if cart is None:
             return self._to_response(self.repository.create_cart(customer_id))
+        self._require_editable(cart)
 
         cleared = Cart.model_validate({**cart, "restaurant_id": None, "items": []})
         saved = self.repository.save_cart(cleared.model_dump())
         return self._to_response(saved)
+
+    @staticmethod
+    def _require_editable(cart: Dict[str, Any]) -> None:
+        if "_checkout" in cart:
+            raise CheckoutConflictError("Checkout is pending. Retry checkout before editing the cart.")
 
     def _get_or_create(self, customer_id: str) -> Dict[str, Any]:
         """Return the stored active cart for the customer, creating it if needed."""
@@ -158,8 +174,26 @@ class CartService:
         return cart if cart is not None else self.repository.create_cart(customer_id)
 
     def _to_response(self, cart: Dict[str, Any]) -> CartResponse:
-        """Price every line with the current menu and calculate the totals."""
+        """Show the pending checkout snapshot or price the current cart."""
         stored = Cart.model_validate(cart)
+        if "_checkout" in cart:
+            order = cart["_checkout"]["order"]
+            return CartResponse(
+                id=stored.id,
+                restaurant_id=order["restaurant_id"],
+                items=[
+                    CartLine(
+                        **item,
+                        restaurant_id=order["restaurant_id"],
+                        line_total=round(item["unit_price"] * item["quantity"], 2),
+                        available=True,
+                    )
+                    for item in order["items"]
+                ],
+                subtotal=order["subtotal"],
+                total=order["total"],
+                status=stored.status,
+            )
         lines = []
         for line in stored.items:
             try:

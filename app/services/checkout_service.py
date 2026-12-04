@@ -2,24 +2,28 @@
 
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
-from typing import Any, Protocol
+from typing import Any
+from uuid import uuid4
+
+from pydantic import ValidationError
 
 from app.core.exceptions import (
     AccountNotActiveError,
     CheckoutConflictError,
     DataPersistenceError,
     DomainError,
+    InsufficientBalanceError,
+    InvalidRequestError,
 )
-from app.schemas.cart_schema import Cart
+from app.repositories.jsonstore import serialized
+from app.repositories.order_repository import OrderRepository
+from app.schemas.cart_schema import Cart, CartItem
 from app.schemas.order_schema import FulfillmentMethod, Order
+from app.schemas.user_schema import Customer
+from app.services.cart_service import CartService
+from app.services.menu_service import MenuService
 from app.services.restaurant_service import RestaurantService
-
-
-class OrderRepositoryCheckoutInterface(Protocol):
-    """Persistence contract needed by CheckoutService."""
-
-    def create_order(self, order_data: dict[str, Any]) -> dict[str, Any]:
-        """Persist a newly created order and return the saved record."""
+from app.services.user_service import UserService
 
 
 def _to_money(value: float | int | Decimal) -> Decimal:
@@ -32,10 +36,10 @@ class CheckoutService:
 
     def __init__(
         self,
-        user_service: Any,
-        cart_service: Any,
-        menu_service: Any,
-        order_repository: OrderRepositoryCheckoutInterface,
+        user_service: UserService,
+        cart_service: CartService,
+        menu_service: MenuService,
+        order_repository: OrderRepository,
         restaurant_service: RestaurantService,
     ):
         self.user_service = user_service
@@ -44,32 +48,73 @@ class CheckoutService:
         self.order_repository = order_repository
         self.restaurant_service = restaurant_service
 
+    @serialized
     def checkout(
         self, customer_id: str, fulfillment_method: FulfillmentMethod = "delivery"
     ) -> Order:
-        """Validate customer, cart, and menu items, save order, then close cart."""
-        #Verify customer exists and is active (403 if deactivated)
+        """Resume a pending checkout or validate and record a new attempt."""
         customer = self.require_active_customer(customer_id)
 
-        #Retrieve active cart and ensure it exists and is not empty (409)
         raw_cart = self.cart_service.repository.get_active_cart(customer_id)
         if raw_cart is None:
             raise CheckoutConflictError(
                 "Cannot check out without an active cart.",
                 details=f"No active cart found for customer {customer_id}.",
             )
-        cart = Cart.model_validate(raw_cart)
+        if "_checkout" in raw_cart:
+            return self._finish_checkout(raw_cart)
+
+        try:
+            cart = Cart.model_validate(raw_cart, strict=True)
+        except ValidationError as exc:
+            raise CheckoutConflictError("The cart contains invalid items or quantities.") from exc
         if not cart.items:
             raise CheckoutConflictError(
                 "Cannot check out an empty cart.",
                 details="Add at least one available menu item before checking out.",
             )
+        if cart.restaurant_id is None or any(
+            item.restaurant_id != cart.restaurant_id for item in cart.items
+        ):
+            raise CheckoutConflictError("All cart items must belong to one restaurant.")
 
-        #Revalidate every cart item against live menu data & recalculate totals (409 on conflict)
+        order_data = self._snapshot_order(
+            cart.items, cart.restaurant_id, customer, fulfillment_method
+        )
+        amount = Decimal(str(order_data["total"]))
+        if Decimal(str(customer.balance)) < amount:
+            raise InsufficientBalanceError(required=float(amount), available=customer.balance)
+        pending_cart = {
+            **raw_cart,
+            "_checkout": {"id": uuid4().hex, "order": order_data},
+        }
+        self._save_cart(pending_cart)
+        return self._finish_checkout(pending_cart)
+
+    def _snapshot_order(
+        self,
+        items: list[CartItem],
+        restaurant_id: str,
+        customer: Customer,
+        fulfillment_method: FulfillmentMethod,
+    ) -> dict[str, Any]:
+        restaurant_repo = self.restaurant_service.repository
+        restaurant_repo.restaurants = restaurant_repo.store.load()
+        restaurant = self.restaurant_service.get_restaurant_details(restaurant_id)
+        if not restaurant.isOpen:
+            raise CheckoutConflictError("The restaurant is closed.")
+
+        delivery_address = None
+        pickup_address = None
+        if fulfillment_method == "pickup":
+            pickup_address = restaurant.address
+        else:
+            delivery_address = self.extract_delivery_address(customer)
+
         order_items: list[dict[str, Any]] = []
         subtotal_dec = Decimal("0.00")
 
-        for line in cart.items:
+        for line in items:
             try:
                 item = self.menu_service.get_orderable_item(
                     line.restaurant_id, line.menu_item_id
@@ -83,15 +128,8 @@ class CheckoutService:
                     ),
                 ) from exc
 
-            if getattr(item, "is_active", True) is False or getattr(item, "is_available", True) is False:
-                raise CheckoutConflictError(
-                    "One or more cart items are currently unavailable.",
-                    details=f"Item {line.menu_item_id} is inactive or unavailable.",
-                )
-
             unit_price_dec = _to_money(item.price)
-            line_total_dec = _to_money(unit_price_dec * Decimal(line.quantity))
-            subtotal_dec = _to_money(subtotal_dec + line_total_dec)
+            subtotal_dec += unit_price_dec * line.quantity
 
             order_items.append(
                 {
@@ -102,71 +140,74 @@ class CheckoutService:
                 }
             )
 
-        delivery_address = None
-        pickup_address = None
-        if fulfillment_method == "pickup":
-            restaurant = self.restaurant_service.get_restaurant_details(cart.restaurant_id)
-            pickup_address = restaurant.address
-        else:
-            delivery_address = self.extract_delivery_address(customer)
-        total_dec = subtotal_dec
-
-        order_payload: dict[str, Any] = {
-            "customer_id": customer_id,
-            "restaurant_id": cart.restaurant_id,
+        return {
+            "customer_id": customer.id,
+            "restaurant_id": restaurant.id,
+            "restaurant_name": restaurant.name,
             "status": "placed",
             "fulfillment_method": fulfillment_method,
             "delivery_address": delivery_address,
+            "checkout_delivery_address": delivery_address,
             "pickup_address": pickup_address,
             "items": order_items,
             "subtotal": float(subtotal_dec),
-            "total": float(total_dec),
+            "total": float(subtotal_dec),
             "created_at": datetime.now(timezone.utc).isoformat(),
         }
 
-        # Charge before saving the order so an insufficient balance cannot create
-        # an unpaid order. Restore the balance if order persistence fails.
-        self.user_service.charge_customer(customer_id, total_dec)
+    def _finish_checkout(self, pending_cart: dict[str, Any]) -> Order:
+        cart = dict(pending_cart)
+        attempt = cart.pop("_checkout")
+        checkout_id = attempt["id"]
+        order = self.order_repository.find_checkout_order(checkout_id)
+        if order is None:
+            payload = attempt["order"]
+            customer_id = cart["customer_id"]
+            amount = Decimal(str(payload["total"]))
+            try:
+                self.user_service.charge_customer(customer_id, amount, checkout_id)
+            except InsufficientBalanceError:
+                self._save_cart(cart)
+                raise
+            try:
+                order = self.order_repository.create_order({**payload, "_checkout_id": checkout_id})
+            except (DomainError, OSError) as exc:
+                # Confirm the outcome on disk before reversing a debit.
+                order = self.order_repository.find_checkout_order(checkout_id)
+                if order is None:
+                    self.user_service.reverse_checkout_charge(customer_id, amount, checkout_id)
+                    self._save_cart(cart)
+                    raise DataPersistenceError("Orders.json", access_type="write") from exc
+
         try:
-            saved_order = self.order_repository.create_order(order_payload)
-        except DomainError:
-            self.user_service.refund_customer(customer_id, total_dec)
-            raise
-        except Exception as exc:
-            self.user_service.refund_customer(customer_id, total_dec)
-            raise DataPersistenceError("Orders.json", access_type="write") from exc
+            self._save_cart({**cart, "status": "checked_out"})
+        except DataPersistenceError:
+            if self.cart_service.repository.get_active_cart(cart["customer_id"]) is not None:
+                raise
+        return Order.model_validate(order)
 
-        order = Order.model_validate(saved_order)
+    def _save_cart(self, cart: dict[str, Any]) -> None:
+        try:
+            self.cart_service.repository.save_cart(cart)
+        except OSError as exc:
+            raise DataPersistenceError("Carts.json", access_type="write") from exc
 
-        #Only after the order is saved, close/clear the active cart
-        checked_out_cart = Cart.model_validate(
-            {
-                **cart.model_dump(),
-                "status": "checked_out",
-            }
-        )
-        self.cart_service.repository.save_cart(checked_out_cart.model_dump())
-
-        return order
-
-    def require_active_customer(self, customer_id: str) -> Any:
-        if hasattr(self.user_service, "require_active"):
-            self.user_service.require_active(customer_id)
-            return self.user_service.repository.get_user_data_from_id(customer_id)
-
-        customer = self.user_service.get_user_by_id(customer_id)
-        if not getattr(customer, "account_is_active", True):
-            reason = getattr(customer, "reason_for_deactivation", None) or "Unspecified"
+    def require_active_customer(self, customer_id: str) -> Customer:
+        """Reload the account and verify that the customer can check out."""
+        repository = self.user_service.repository
+        repository.users = repository.store.load()
+        customer = repository.get_user_data_from_id(customer_id)
+        if not isinstance(customer, Customer):
+            raise InvalidRequestError("Only customers can check out.")
+        if not customer.account_is_active:
+            reason = customer.reason_for_deactivation or "Unspecified"
             raise AccountNotActiveError(reason)
         return customer
 
     @staticmethod
-    def extract_delivery_address(customer: Any) -> str:
-        address = (
-            getattr(customer, "delivery_address", None)
-            or getattr(customer, "address", None)
-            or ""
-        ).strip()
+    def extract_delivery_address(customer: Customer) -> str:
+        """Return the customer's saved street address for delivery."""
+        address = customer.address.strip()
         if not address:
             raise CheckoutConflictError(
                 "Customer delivery address is missing.",

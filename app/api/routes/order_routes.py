@@ -30,9 +30,9 @@ router = APIRouter(tags=["Orders"])
     description=(
         "Places an order for delivery to the customer's saved address or for pickup "
         "at the restaurant. Delivery is the default when the body is omitted. "
-        "Validates the customer and active cart, revalidates menu items and prices, "
-        "checks and deducts the customer's balance, persists a new order, and "
-        "closes/clears the cart only after saving succeeds."
+        "Validates the customer, restaurant and cart, reprices menu items, and "
+        "charges the demo balance before saving the order and closing the cart. "
+        "Retrying an interrupted checkout resumes the existing attempt."
     ),
     responses={
         status.HTTP_201_CREATED: {"description": "Order created from active cart"},
@@ -45,7 +45,7 @@ router = APIRouter(tags=["Orders"])
             )
         },
         status.HTTP_500_INTERNAL_SERVER_ERROR: {
-            "description": "Failed to persist order; cart remains unchanged"
+            "description": "Checkout storage failure; retry using the same active cart"
         },
     },
 )

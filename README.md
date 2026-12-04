@@ -231,10 +231,42 @@ Use `"delivery"` or omit the checkout body to deliver to the customer's saved
 address. Pickup uses the cart's restaurant address and requires no customer
 delivery address. Order details include the fulfillment method and its address.
 
-Checkout rechecks every item against the current menu: an unavailable or inactive
-item returns 409 and leaves the cart unchanged, and a changed price is used in
-the order. The order stores each item's name and price at checkout, so later menu
-changes do not alter it. The order is saved before the cart is closed.
+Checkout verifies the current customer, the selected fulfillment address, an
+open restaurant, positive quantities, and orderable menu items before starting
+a new attempt. The server reprices each line from the current menu and charges
+the resulting total to the customer's persisted demo balance (in-store credit).
+Insufficient credit leaves the cart and balance as they were before checkout.
+
+An order stores the restaurant ID and display name, item IDs, names, unit prices,
+quantities, fulfillment address, subtotal, and total as they were at checkout.
+The address editor can update the destination in `delivery_address`. The
+original address is available in `checkout_delivery_address`. Older records can
+omit the restaurant name and original address. Order history uses the current
+restaurant name if loaded, then falls back to the restaurant ID. API clients
+can use the stored `delivery_address` when the original snapshot is unavailable.
+
+#### Recovering an interrupted checkout
+
+Checkout saves an attempt and its validated snapshot on the active cart, writes
+the demo debit and its attempt ID together in `Users.json`, saves the order
+with the same attempt ID, then closes the cart. During recovery, the cart shows
+the saved items and total, accepts checkout retries, and blocks edits.
+
+- When an order write fails and the order is confirmed absent, checkout
+  reverses the debit and clears the attempt. The cart stays active, so the next
+  checkout can validate and price it again.
+- If the debit or order write has an uncertain outcome, the next checkout
+  reads the durable records and resumes the same attempt. An existing order
+  is returned after the cart closes without another debit or order.
+- Recovery runs when the customer retries checkout. After a cart closes,
+  order history shows the saved order. A retry with an empty or missing active
+  cart returns 409.
+
+The JSON files are replaced individually. A process-local lock serializes
+checkout and the participating cart, balance, and order writes. Run one server
+process per data directory. Multiple workers, external file edits during
+checkout, and automatic replay across different carts are outside this recovery
+model.
 
 ## Architecture and persistence
 
@@ -255,9 +287,8 @@ loads and saves records:
 | `OrderRepository` | `data/Orders.json` | Orders (`o01`) with name and price snapshots |
 
 Records reference each other by stable string IDs. Writes go through
-`JsonStore`, which writes a temporary file and replaces the original, so a crash
-cannot leave a half-written file. Checkout writes `Orders.json` and then
-`Carts.json`; the two files are not updated in one transaction.
+`JsonStore`, which writes a temporary file and replaces the original. Readers
+see complete versions of each file.
 
 Local writes survive application restarts. `DATA_DIR` overrides the storage
 directory, for example `$env:DATA_DIR = "C:\path\to\data"` in PowerShell.

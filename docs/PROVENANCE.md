@@ -330,3 +330,13 @@ This document records externally assisted content, AI tooling, and design assist
 - **Verification:** All 230 pytest cases passed. Codex exercised delivery and
   pickup in Chrome and confirmed that both orders showed the correct address
   after a page reload.
+
+## Checkout recovery and order snapshots for issue #165
+
+- **Tool / Assistant:** OpenAI Codex
+- **Scope / Assistance:** Added a durable checkout attempt, idempotent demo
+  balance debits, cart recovery, and restaurant and address snapshots.
+  Documented the single-process JSON storage model.
+- **Verification:** Exercised order-write and cart-close failures, recovery
+  with new repository instances, concurrent checkout requests, and order
+  history after restaurant, menu, price, and address changes.
