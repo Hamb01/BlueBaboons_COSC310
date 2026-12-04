@@ -18,6 +18,7 @@ from app.services.delivery_service import DeliveryService
 from app.services.health_service import HealthService
 from app.services.menu_service import MenuService
 from app.services.order_service import OrderService
+from app.services.reporting_service import ReportingService
 from app.services.restaurant_service import RestaurantService
 from app.services.user_service import UserService
 
@@ -156,6 +157,13 @@ def get_order_service(
 ) -> OrderService:
     """Provide an order service backed by order and user services."""
     return OrderService(repository=repository, user_service=user_service)
+
+
+def get_reporting_service(
+    repository: OrderRepository = Depends(get_order_repository),
+) -> ReportingService:
+    """Provide a reporting service backed by the order repository."""
+    return ReportingService(order_repository=repository)
 
 
 def get_delivery_service(

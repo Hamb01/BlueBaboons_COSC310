@@ -26,6 +26,7 @@ from app.api.routes import (
     health_routes,
     menu_routes,
     order_routes,
+    report_routes,
     restaurant_routes,
     user_authentication_routes,
 )
@@ -158,6 +159,7 @@ app.include_router(customer_routes.router)
 app.include_router(cart_routes.router)
 app.include_router(delivery_routes.router)
 app.include_router(order_routes.router)
+app.include_router(report_routes.router)
 
 # Serve the frontend alongside the REST API (also included in the Docker image).
 app.mount(
