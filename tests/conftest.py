@@ -88,7 +88,7 @@ def client(
 def populate_test_data(temp_data_dir: Path):
     """Copy Restaurant Data into Isolated Testing Directory"""
 
-    seed_data_dir = Path(__file__).resolve().parents[1] / "data"
+    seed_data_dir = Path(__file__).resolve().parents[1] / "tests" / "test_data"
     copytree(seed_data_dir, temp_data_dir, dirs_exist_ok=True)
     return temp_data_dir
 
