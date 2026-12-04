@@ -65,18 +65,12 @@ class DeliveryService:
         )
         return Delivery.model_validate(delivery_data)
 
-    def get_delivery(
-        self, delivery_id: str, current_user: User
-    ) -> Delivery | CustomerDeliveryResponse:
-        """Return full delivery data to operators or filtered data to its customer."""
+    def get_delivery(self, delivery_id: str, current_user: User) -> Delivery:
+        """Return full delivery data to an authorized restaurant operator."""
         delivery_data = self._require_delivery(delivery_id)
         order_data = self.order_service.repository.get_order(
             delivery_data["order_id"]
         )
-        if isinstance(current_user, Customer):
-            self._authorize_customer_order(order_data, current_user)
-            return self._customer_response(delivery_data)
-
         self._authorize_operator(order_data, current_user)
         return Delivery.model_validate(delivery_data)
 

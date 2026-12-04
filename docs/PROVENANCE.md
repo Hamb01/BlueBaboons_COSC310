@@ -308,4 +308,15 @@ This document records externally assisted content, AI tooling, and design assist
 - **Verificaton**
 - Verified tests passed and that no other systems were broken due to implementation.
 - Ensured features implemented worked as Copilot explain they should.
-- Asked Copilot to explain its code, ensuring I and the team understood what how the code met the requirements.
+- Asked Copilot to explain its code, ensuring I and the team understood what the code did to meet the requirements.
+
+## Testing delivery system 2026-12-03
+- **Tool / Assistant:** Copilot 
+- **Scope / Assistance:**
+- Asked Copilot to write tests for the delivery system in test_deliveries.py and test_delivery_service.py.
+- Copliot wrote and tweaked tests from both files. I also asked what tests were missing when it came to getting satisfacotry coverage, and it to add tests to check role seperation, such as having a customer be unable to see delivery details only staff should have access to, which I did.
+
+- **Verificaton**
+- All tests written by copilot passed.
+- Tests were carefully read over, ensuring I and the team understood their purpose and that they were actually doing their job.
+- Asked Copilot to explain its though process ensuring no code additions were useless or unnecessary.
