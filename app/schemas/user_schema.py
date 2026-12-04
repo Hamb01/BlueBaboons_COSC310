@@ -50,6 +50,8 @@ class Developer(User):
 class SupportStaff(User):
     """Class to hold the account information for the workers who will actually make and deliver orders"""
 
+    assigned_restaurants: List[str] = Field(default_factory=list)
+
 
 #############################################################################################################
 ## Authentication Enumeration
@@ -77,6 +79,13 @@ class UserLogin(BaseModel):
 
     username: str = Field(..., description="Unique user name associated with the user")
     password: int | float | str = Field(..., description="Password associated with the user") # allowing many types because we will ensure it matches later
+
+
+class OAuth2TokenResponse(BaseModel):
+    """Standard OAuth2 token response returned after successful login."""
+
+    access_token: str
+    token_type: str = "bearer"
 
 
 class UserResponse(BaseModel):
@@ -169,3 +178,5 @@ class DeveloperCreate(UserCreate):
 
 class SupportStaffCreate(UserCreate):
     """Pydantic model for holdiong the information required to create a new Support Staff"""
+
+    assigned_restaurants: List[str] = Field(default_factory=list)

@@ -144,6 +144,13 @@
     <div id="cart-items" class="cart-items" aria-live="polite"></div>
     <p id="cart-error" class="error" role="alert"></p>
     <div class="drawer-foot">
+      <label class="field" id="checkout-fulfillment-field" hidden>
+        <span>How would you like to get your order?</span>
+        <select id="checkout-fulfillment">
+          <option value="delivery">Delivery</option>
+          <option value="pickup">Pickup</option>
+        </select>
+      </label>
       <p id="cart-total" class="cart-total"></p>
       <div class="drawer-actions">
         <button id="clear-cart" type="button" class="ghost">Clear</button>

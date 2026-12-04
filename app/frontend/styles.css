@@ -223,6 +223,10 @@ dialog::backdrop { background: rgb(8 20 31 / .55); backdrop-filter: blur(2px); }
 .order-card header { display: flex; justify-content: space-between; gap: 12px; font-weight: 600; }
 .order-card ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 15px; }
 .order-card .order-meta { color: var(--muted); font-size: 14px; }
+.order-address { margin: 0; overflow-wrap: anywhere; }
+.order-address-form { display: grid; gap: 8px; }
+.order-address-field { display: grid; gap: 6px; color: var(--muted); font-size: 14px; font-weight: 600; }
+.order-address-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 .site-footer { max-width: 1240px; width: 100%; margin: 0 auto; padding: 24px; display: flex; justify-content: space-between; gap: 16px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); }
 

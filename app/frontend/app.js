@@ -174,10 +174,15 @@ loginForm.addEventListener('submit', async event => {
   submit.disabled = true;
   $('#login-error').textContent = '';
   try {
-    const token = await request('/auth/login', jsonBody('POST', {
-      username: loginForm.elements.username.value.trim(),
-      password: loginForm.elements.password.value,
-    }));
+    const tokenResponse = await request('/auth/login', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      body: new URLSearchParams({
+        username: loginForm.elements.username.value.trim(),
+        password: loginForm.elements.password.value,
+      }),
+    });
+    const token = tokenResponse.access_token;
     setToken(token);
     loginDialog.close();
     loginForm.reset();
@@ -283,6 +288,8 @@ function renderCart(cart) {
   }
   const total = $('#cart-total');
   total.replaceChildren(element('span', 'Total'), element('span', money(cart.total)));
+  $('#checkout-fulfillment-field').hidden = cart.items.length === 0;
+  if (cart.items.length === 0) $('#checkout-fulfillment').value = 'delivery';
   $('#checkout').disabled = cart.items.length === 0;
   $('#clear-cart').disabled = cart.items.length === 0;
   $('.drawer-foot').hidden = false;
@@ -322,29 +329,126 @@ $('#clear-cart').addEventListener('click', () => cartAction('/cart', {method: 'D
 
 $('#checkout').addEventListener('click', async () => {
   const checkout = $('#checkout');
+  const fulfillment = $('#checkout-fulfillment');
   checkout.disabled = true;
+  fulfillment.disabled = true;
   $('#cart-error').textContent = '';
   try {
-    const order = await authRequest('/checkout', {method: 'POST'});
+    const order = await authRequest('/checkout', jsonBody('POST', {fulfillment_method: fulfillment.value}));
+    const destination = order.fulfillment_method === 'pickup'
+      ? `Pick up at ${order.pickup_address}.`
+      : `Delivery to ${order.delivery_address}.`;
     const done = element('div', undefined, 'success');
     const view = button('View my orders', 'primary', 'receipt');
     view.addEventListener('click', () => { cartDialog.close(); openOrders(); });
     const check = icon('check-circle');
     check.className = 'ph-fill ph-check-circle';
     done.append(check, element('h3', 'Order placed'),
-      element('p', `Order ${order.id}, ${money(order.total)}. It will go to ${order.delivery_address}.`), view);
+      element('p', `Order ${order.id}, ${money(order.total)}. ${destination}`), view);
     $('#cart-items').replaceChildren(done);
     $('#cart-restaurant').textContent = '';
     $('.drawer-foot').hidden = true;
+    fulfillment.value = 'delivery';
     setCartCount(0);
     showMessage('Order placed.');
   } catch (error) {
     $('#cart-error').textContent = error.message;
     checkout.disabled = false;
+  } finally {
+    fulfillment.disabled = false;
   }
 });
 
 // ---------------------------------------------------------------- orders
+function renderOrderCard(order) {
+  const card = element('article', undefined, 'order-card');
+  const head = element('header');
+  head.append(
+    element('span', restaurantsById.get(order.restaurant_id)?.name || order.restaurant_id),
+    element('span', money(order.total)),
+  );
+  const items = element('ul');
+  for (const item of order.items) {
+    items.append(element('li', `${item.quantity} x ${item.name} at ${money(item.unit_price)}`));
+  }
+  const placed = new Date(order.created_at);
+  const when = Number.isNaN(placed.getTime())
+    ? ''
+    : placed.toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'});
+  const address = element('p', undefined, 'order-address');
+  const isPickup = order.fulfillment_method === 'pickup';
+  address.append(
+    element('strong', isPickup ? 'Pickup address: ' : 'Delivery address: '),
+    document.createTextNode(isPickup ? order.pickup_address : order.delivery_address),
+  );
+  card.append(
+    head,
+    items,
+    element('span', `Order ${order.id}, ${order.status}${when ? `, ${when}` : ''}`, 'order-meta'),
+    address,
+  );
+
+  if (!isPickup && order.status === 'placed') {
+    const edit = button('Change address', 'ghost small', 'map-pin');
+    edit.addEventListener('click', () => editOrderAddress(order, card));
+    card.append(edit);
+  }
+  return card;
+}
+
+function editOrderAddress(order, card) {
+  const form = document.createElement('form');
+  form.className = 'order-address-form';
+  const label = element('label', undefined, 'order-address-field');
+  label.append(element('span', 'New delivery address'));
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.required = true;
+  input.value = order.delivery_address;
+  label.append(input);
+
+  const error = element('p', undefined, 'error');
+  error.setAttribute('role', 'alert');
+  const actions = element('div', undefined, 'order-address-actions');
+  const save = button('Save address', 'primary small');
+  save.type = 'submit';
+  const cancel = button('Cancel', 'ghost small');
+  cancel.addEventListener('click', () => card.replaceWith(renderOrderCard(order)));
+  actions.append(save, cancel);
+  form.append(label, error, actions);
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const deliveryAddress = input.value.trim();
+    if (!deliveryAddress) {
+      error.textContent = 'Enter a delivery address.';
+      input.focus();
+      return;
+    }
+
+    save.disabled = true;
+    cancel.disabled = true;
+    error.textContent = '';
+    try {
+      const updatedOrder = await authRequest(
+        `/orders/${encodeURIComponent(order.id)}/delivery-address`,
+        jsonBody('PATCH', {delivery_address: deliveryAddress}),
+      );
+      card.replaceWith(renderOrderCard(updatedOrder));
+      showMessage('Delivery address updated.');
+    } catch (requestError) {
+      error.textContent = requestError.message;
+      save.disabled = false;
+      cancel.disabled = false;
+      input.focus();
+    }
+  });
+
+  card.replaceChildren(form);
+  input.focus();
+  input.select();
+}
+
 async function openOrders() {
   const list = $('#orders-list');
   list.replaceChildren(element('div', undefined, 'skeleton'), element('div', undefined, 'skeleton'));
@@ -354,21 +458,7 @@ async function openOrders() {
     list.replaceChildren();
     if (orders.length === 0) list.append(element('p', 'No orders yet. Your first one will show up here.', 'empty-state'));
     orders.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
-    for (const order of orders) {
-      const card = element('article', undefined, 'order-card');
-      const head = element('header');
-      const restaurantName = order.restaurant_name || restaurantsById.get(order.restaurant_id)?.name || order.restaurant_id;
-      head.append(element('span', restaurantName), element('span', money(order.total)));
-      const items = element('ul');
-      for (const item of order.items) items.append(element('li', `${item.quantity} x ${item.name} at ${money(item.unit_price)}`));
-      const placed = new Date(order.created_at);
-      const when = Number.isNaN(placed.getTime()) ? '' : placed.toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'});
-      const status = String(order.status).replaceAll('_', ' ');
-      card.append(head, items, element('p', `Status: ${status}`));
-      if (order.delivery_address) card.append(element('p', `Delivery address: ${order.delivery_address}`));
-      card.append(element('span', `Order ${order.id}${when ? `, ${when}` : ''}`, 'order-meta'));
-      list.append(card);
-    }
+    for (const order of orders) list.append(renderOrderCard(order));
   } catch (error) {
     list.replaceChildren(element('p', error.message, 'error'));
   }

@@ -9,7 +9,6 @@ import pytest
 from app.api.deps import get_current_user, get_order_repository
 from app.main import app
 from app.repositories.order_repository import OrderRepository
-from app.schemas.order_schema import Order
 
 
 @pytest.fixture
@@ -23,9 +22,12 @@ def api(client, isolated_data_dir):
 def test_customer_can_order_from_a_menu(api, isolated_data_dir, isolated_user_repo):
     # 1. Customer logs in
     starting_balance = isolated_user_repo.get_user_data_from_id("c02").balance
-    login = api.post("/auth/login", json={"username": "UserName2", "password": "superHardPassword1234"})
+    login = api.post(
+        "/auth/login",
+        data={"username": "UserName2", "password": "superHardPassword1234"},
+    )
     assert login.status_code == 200
-    auth = {"Authorization": f"Bearer {login.json()}"}
+    auth = {"Authorization": f"Bearer {login.json()['access_token']}"}
 
     # 2. Customer browses a restaurant's menu
     menu = api.get("/restaurants/r01/menu")
@@ -52,5 +54,4 @@ def test_customer_can_order_from_a_menu(api, isolated_data_dir, isolated_user_re
 
     # 5. The order can be fetched back, and it was saved to disk
     assert api.get(f"/orders/{order['id']}", headers=auth).json() == order
-    stored_order = OrderRepository(data_dir=isolated_data_dir).get_order(order["id"])
-    assert Order.model_validate(stored_order).model_dump(exclude_none=True) == order
+    assert OrderRepository(data_dir=isolated_data_dir).get_order(order["id"]) == order

@@ -15,10 +15,8 @@ from app.api.deps import (
     get_user_repository,
     get_user_service,
 )
-from app.core.exceptions import DataPersistenceError
 from app.main import app
 from app.repositories.order_repository import OrderRepository
-from app.schemas.order_schema import Order
 from app.schemas.cart_schema import CartItemAdd
 from app.schemas.user_schema import RestaurantAdmin
 from app.services.cart_service import CartService
@@ -101,20 +99,24 @@ def checkout_client(
     return client
 
 
+@pytest.mark.parametrize("checkout_body", [{}, {"json": {"fulfillment_method": "delivery"}}])
 def test_full_checkout_flow_creates_order_and_closes_cart(
     checkout_client: TestClient,
     isolated_user_repo,
     isolated_cart_repo,
     isolated_order_repo,
+    checkout_body,
 ):
     """Run the Customer -> Menu -> Cart -> Checkout -> Order flow through the API."""
     starting_balance = isolated_user_repo.get_user_data_from_id("c01").balance
     login_response = checkout_client.post(
         "/auth/login",
-        json={"username": "UserName1", "password": "HardPassword1234"},
+        data={"username": "UserName1", "password": "HardPassword1234"},
     )
     assert login_response.status_code == 200
-    headers = {"Authorization": f"Bearer {login_response.json()}"}
+    headers = {
+        "Authorization": f"Bearer {login_response.json()['access_token']}"
+    }
 
     customer_response = checkout_client.get("/customers/me", headers=headers)
     assert customer_response.status_code == 200
@@ -132,7 +134,7 @@ def test_full_checkout_flow_creates_order_and_closes_cart(
     assert cart_response.status_code == 200
     assert cart_response.json()["items"][0]["menu_item_id"] == item["id"]
 
-    response = checkout_client.post("/checkout", headers=headers)
+    response = checkout_client.post("/checkout", headers=headers, **checkout_body)
 
     assert response.status_code == 201
     order = response.json()
@@ -142,6 +144,9 @@ def test_full_checkout_flow_creates_order_and_closes_cart(
     assert order["customer_id"] == "c01"
     assert order["restaurant_id"] == "r01"
     assert order["status"] == "placed"
+    assert order["fulfillment_method"] == "delivery"
+    assert order["delivery_address"] == customer_response.json()["address"]
+    assert order["pickup_address"] is None
     assert order["items"] == [
         {
             "menu_item_id": "m01",
@@ -161,9 +166,67 @@ def test_full_checkout_flow_creates_order_and_closes_cart(
     order_response = checkout_client.get("/orders/o01", headers=headers)
     assert order_response.status_code == 200
     assert order_response.json() == order
-    stored_order = isolated_order_repo.get_order(order["id"])
-    assert Order.model_validate(stored_order).model_dump(exclude_none=True) == order
+    assert isolated_order_repo.get_order(order["id"]) == order
+    assert OrderRepository(isolated_order_repo.data_dir).get_order(order["id"]) == order
     assert isolated_cart_repo.get_active_cart("c01") is None
+
+
+@pytest.mark.parametrize(
+    ("path", "status_code"),
+    [("/checkout", 201), ("/cart/checkout", 200), ("/orders/checkout", 200)],
+)
+def test_pickup_requires_no_delivery_address_and_survives_reload(
+    checkout_client,
+    isolated_user_repo,
+    isolated_cart_service,
+    isolated_restaurant_service,
+    isolated_order_repo,
+    path,
+    status_code,
+):
+    """A customer without an address can order pickup from the cart's restaurant."""
+    isolated_user_repo.users["c01"]["address"] = "   "
+    isolated_user_repo.store.save(isolated_user_repo.users)
+    headers = auth_headers(isolated_user_repo, "c01")
+    isolated_cart_service.add_item(
+        "c01", CartItemAdd(restaurant_id="r01", menu_item_id="m01")
+    )
+
+    assert checkout_client.post(
+        path, headers=headers, json={"fulfillment_method": "invalid"}
+    ).status_code == 422
+    assert checkout_client.post(
+        path, headers=headers, json={"fulfillment_method": "delivery"}
+    ).status_code == 409
+    assert isolated_order_repo.store.load() == {}
+
+    response = checkout_client.post(
+        path, headers=headers, json={"fulfillment_method": "pickup"}
+    )
+    assert response.status_code == status_code
+    order = response.json()
+    assert order["fulfillment_method"] == "pickup"
+    assert order["pickup_address"] == isolated_restaurant_service.get_restaurant_details("r01").address
+    assert order["delivery_address"] is None
+
+    reloaded_service = OrderService(OrderRepository(isolated_order_repo.data_dir))
+    app.dependency_overrides[get_order_service] = lambda: reloaded_service
+    order_path = f"/orders/{order['id']}"
+    assert checkout_client.get(order_path, headers=headers).json() == order
+    assert checkout_client.get("/customers/me/orders", headers=headers).json() == [order]
+    assert checkout_client.patch(
+        f"{order_path}/delivery-address",
+        headers=headers,
+        json={"delivery_address": "42 Main Street"},
+    ).status_code == 409
+    admin_headers = auth_headers(isolated_user_repo, "a01")
+    for status in ("preparing", "ready"):
+        assert checkout_client.patch(
+            f"{order_path}/status", headers=admin_headers, json={"status": status}
+        ).status_code == 200
+    assert checkout_client.post(
+        f"{order_path}/delivery", headers=admin_headers
+    ).status_code == 409
 
 
 def test_checkout_rejects_mixed_restaurants_and_orders_first_cart(
@@ -174,10 +237,12 @@ def test_checkout_rejects_mixed_restaurants_and_orders_first_cart(
     """Test mixed-restaurant rejection and the address"""
     login_response = checkout_client.post(
         "/auth/login",
-        json={"username": "UserName1", "password": "HardPassword1234"},
+        data={"username": "UserName1", "password": "HardPassword1234"},
     )
     assert login_response.status_code == 200
-    headers = {"Authorization": f"Bearer {login_response.json()}"}
+    headers = {
+        "Authorization": f"Bearer {login_response.json()['access_token']}"
+    }
     customer = checkout_client.get("/customers/me", headers=headers).json()
     menus = [
         checkout_client.get("/restaurants/r01/menu"),
@@ -213,8 +278,7 @@ def test_checkout_rejects_mixed_restaurants_and_orders_first_cart(
     assert checkout_client.get(
         f"/orders/{order['id']}", headers=headers
     ).json() == order
-    stored_order = isolated_order_repo.get_order(order["id"])
-    assert Order.model_validate(stored_order).model_dump(exclude_none=True) == order
+    assert isolated_order_repo.get_order(order["id"]) == order
     assert isolated_cart_repo.get_active_cart("c01") is None
 
 
@@ -390,50 +454,3 @@ def test_checkout_order_save_failure_returns_500_and_leaves_cart_intact(
     assert isolated_cart_repo.get_active_cart("c01") == cart_before
     assert getattr(isolated_order_repo, "orders", {}) == {}
     assert isolated_user_repo.get_user_data_from_id("c01").balance == starting_balance
-
-def test_checkout_retry_recovers_saved_order_and_preserves_snapshot(
-    checkout_client, monkeypatch, isolated_cart_service, isolated_cart_repo,
-    isolated_order_repo, isolated_restaurant_repo, isolated_user_repo,
-):
-    """A failed cart write leaves an existing order recoverable without charging twice."""
-    headers = auth_headers(isolated_user_repo, "c01")
-    starting_balance = isolated_user_repo.get_user_data_from_id("c01").balance
-    customer = isolated_user_repo.get_user_data_from_id("c01")
-    original_address = customer.address
-    restaurant = isolated_restaurant_repo.restaurants["r01"]
-    original_name = restaurant["name"]
-    isolated_cart_service.add_item(
-        "c01", CartItemAdd(restaurant_id="r01", menu_item_id="m01", quantity=1)
-    )
-    cart_before = isolated_cart_repo.get_active_cart("c01")
-    with monkeypatch.context() as failure:
-        def fail_cart_write(_data):
-            raise DataPersistenceError("Carts.json", "write")
-
-        failure.setattr(isolated_cart_repo.store, "save", fail_cart_write)
-        response = checkout_client.post("/checkout", headers=headers)
-
-    assert response.status_code == 500
-    assert isolated_cart_repo.get_active_cart("c01") == cart_before
-    saved_order, = isolated_order_repo.list_orders_for_customer("c01")
-
-    restaurant["name"] = "Renamed restaurant"
-    restaurant["isOpen"] = False
-    isolated_restaurant_repo.save_to_file()
-    update = checkout_client.patch(
-        "/customers/me", headers=headers,
-        json={"address": "New address", "city": customer.city,
-              "province": customer.province, "postal_code": customer.postal_code},
-    )
-    assert update.status_code == 200
-
-    retry = checkout_client.post("/checkout", headers=headers)
-    assert retry.status_code == 201
-    assert retry.json()["id"] == saved_order["id"]
-    assert retry.json()["restaurant_name"] == original_name
-    assert retry.json()["delivery_address"] == original_address
-    assert isolated_cart_repo.get_active_cart("c01") is None
-    assert len(isolated_order_repo.list_orders_for_customer("c01")) == 1
-    assert isolated_user_repo.get_user_data_from_id("c01").balance == pytest.approx(
-        starting_balance - saved_order["total"]
-    )

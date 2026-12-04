@@ -56,12 +56,23 @@ def test_frontend_has_sign_in_and_cart(client: TestClient):
     assert 'id="open-cart"' in page
 
 
+def test_frontend_orders_show_and_update_delivery_address(client: TestClient):
+    page = client.get('/ui/app.js').text
+    assert 'Delivery address:' in page
+    assert 'Change address' in page
+    assert '/delivery-address' in page
+    assert "order.status === 'placed'" in page
+
+
 def test_frontend_sign_in_and_cart_flow(client: TestClient, isolated_data_dir):
     """The same calls the page makes: log in, who am I, add to cart, open the cart."""
     app.dependency_overrides[get_cart_repository] = lambda: CartRepository(data_dir=isolated_data_dir)
     app.dependency_overrides.pop(get_current_user, None)
 
-    token = client.post('/auth/login', json={'username': 'UserName1', 'password': 'HardPassword1234'}).json()
+    token = client.post(
+        '/auth/login',
+        data={'username': 'UserName1', 'password': 'HardPassword1234'},
+    ).json()['access_token']
     headers = {'Authorization': f'Bearer {token}'}
 
     me = client.get('/customers/me', headers=headers)

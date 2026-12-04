@@ -54,8 +54,10 @@ The root `/` returns a JSON API overview.
 | Owner | `owner2` | `owner2pass` | Owns restaurant `r02` |
 | Admin | `admin1` | `admin1pass` | Can edit every restaurant |
 
-Sign in with `POST /auth/login` (or **Sign in** on `/ui/`) and send the returned
-token as `Authorization: Bearer <token>`. In `/docs`, select **Authorize**.
+Sign in with `POST /auth/login` (or **Sign in** on `/ui/`). The endpoint returns
+an OAuth2 token response containing `access_token` and `token_type: "bearer"`.
+In `/docs`, select **Authorize** and enter a demo username and password. For
+direct API calls, send the access token as a Bearer authorization token.
 These passwords are for local demos only.
 
 Stop the container with `docker compose stop`. Resume with `docker compose start`.
@@ -148,7 +150,7 @@ Checkout and order history are available through the API
 | POST | `/restaurants/{restaurant_id}/menu` | Add menu item (owner/admin) |
 | PUT / PATCH | `/restaurants/{restaurant_id}/menu/{item_id}` | Update menu item, availability, or `is_active` (owner/admin) |
 | DELETE | `/restaurants/{restaurant_id}/menu/{menu_item_id}` | Delete menu item (owner/admin, 204) |
-| POST | `/auth/login` | Sign in; returns a JWT |
+| POST | `/auth/login` | Sign in; returns an OAuth2 bearer-token response |
 | GET / PATCH | `/customers/me` | View or update my account |
 | POST | `/customers/me/deactivate` | Deactivate my account |
 | POST | `/customers/{customer_id}/deactivate` | Admin deactivates a customer |
@@ -216,25 +218,23 @@ The server assigns restaurant IDs. The update model also accepts partial fields.
 ### Customer-to-order workflow
 
 ```text
-POST /auth/login            {"username": "UserName1", "password": "HardPassword1234"}
+POST /auth/login            form: username=UserName1, password=HardPassword1234
+                            -> {"access_token": "<JWT>", "token_type": "bearer"}
 POST /cart/items            {"restaurant_id": "r01", "menu_item_id": "m01", "quantity": 2}
 PATCH /cart/items/m01       {"quantity": 3}
-POST /checkout              -> 201 order with price snapshot; cart is closed
+POST /checkout              {"fulfillment_method": "pickup"}
+                            -> 201 order with price and pickup address; cart is closed
 GET /customers/me/orders    -> the new order
 ```
+
+Use `"delivery"` or omit the checkout body to deliver to the customer's saved
+address. Pickup uses the cart's restaurant address and requires no customer
+delivery address. Order details include the fulfillment method and its address.
 
 Checkout rechecks every item against the current menu: an unavailable or inactive
 item returns 409 and leaves the cart unchanged, and a changed price is used in
 the order. The order stores each item's name and price at checkout, so later menu
-changes do not alter it. New orders also store the restaurant name and the
-delivery address. Order history uses the restaurant ID or current name as a
-fallback for records created before restaurant names were captured.
-
-The order is saved before the cart is closed. If the cart write fails, retry
-checkout with the same active cart to recover the saved order without another
-charge. Checkout requests are serialized within a single API process. Balance,
-order, and cart writes span separate JSON files, so a process crash between the
-balance and order writes or a failed balance refund can require manual recovery.
+changes do not alter it. The order is saved before the cart is closed.
 
 ## Architecture and persistence
 

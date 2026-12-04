@@ -28,14 +28,13 @@ class OrderRepository:
         """Get all orders for a customer."""
         return [order for order in self.orders.values() if order["customer_id"] == customer_id]
 
-    def find_order_for_cart(self, customer_id: str, cart_id: str) -> dict[str, Any] | None:
-        """Find a persisted order whose cart may still need to be closed."""
-        self.orders = self.store.load()
-        return next(
-            (order for order in self.orders.values()
-             if order["customer_id"] == customer_id and order.get("source_cart_id") == cart_id),
-            None,
-        )
+    def list_orders_for_restaurant(self, restaurant_id: str) -> List[Dict[str, Any]]:
+        """Get all orders for a restaurant."""
+        return [
+            order
+            for order in self.orders.values()
+            if order["restaurant_id"] == restaurant_id
+        ]
 
     def create_order(self, order_data: Dict[str, Any]) -> Dict[str, Any]:
         """Save a new order."""
@@ -43,3 +42,21 @@ class OrderRepository:
         self.store.save({**self.orders, order["id"]: order})
         self.orders[order["id"]] = order
         return order
+
+    def update_order_status(self, order_id: str, status: str) -> Dict[str, Any]:
+        """Persist a status change without modifying the order snapshot."""
+        order = self.get_order(order_id)
+        updated_order = {**order, "status": status}
+        self.store.save({**self.orders, order_id: updated_order})
+        self.orders[order_id] = updated_order
+        return updated_order
+
+    def update_delivery_address(
+        self, order_id: str, delivery_address: str
+    ) -> Dict[str, Any]:
+        """Persist a delivery address change without modifying other orders."""
+        order = self.get_order(order_id)
+        updated_order = {**order, "delivery_address": delivery_address}
+        self.store.save({**self.orders, order_id: updated_order})
+        self.orders[order_id] = updated_order
+        return updated_order

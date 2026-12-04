@@ -47,7 +47,6 @@ class RestaurantNotFoundError(DomainError):
         self.message = f"Restaurant with ID {restaurant_id} was not found."
         self.details = ""
 
-
 class MenuItemNotFoundError(DomainError):
     """Raised when an item does not belong to the requested restaurant."""
 
@@ -106,7 +105,7 @@ class CartItemNotFoundError(DomainError):
 
 
 ###########################################################################################################################################
-## Order and Checkouterrors
+## Order, Checkout and Delivery errors
 ###########################################################################################################################################
 
 class OrderNotFoundError(DomainError):
@@ -124,6 +123,14 @@ class CheckoutConflictError(DomainError):
         super().__init__()
         self.message = message
         self.details = details
+
+class DeliveryNotFoundError(DomainError):
+    """Raised when a delivery record cannot be found."""
+
+    def __init__(self, delivery_id: str):
+        super().__init__()
+        self.message = f"Delivery with ID {delivery_id} was not found."
+        self.details = ""
 
 
 class InsufficientBalanceError(DomainError):

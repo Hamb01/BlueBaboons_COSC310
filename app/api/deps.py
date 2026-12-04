@@ -14,14 +14,16 @@ from app.repositories.user_repository import UserRepository
 from app.schemas.user_schema import Customer, User
 from app.services.cart_service import CartRepositoryInterface, CartService
 from app.services.checkout_service import CheckoutService
+from app.services.delivery_service import DeliveryService
 from app.services.health_service import HealthService
 from app.services.menu_service import MenuService
 from app.services.order_service import OrderService
+from app.services.reporting_service import ReportingService
 from app.services.restaurant_service import RestaurantService
 from app.services.user_service import UserService
 
 # Tell fastapi to expect an Authentication header without auto-rejecting with 422
-user_token = OAuth2PasswordBearer(tokenUrl="token", auto_error=False)
+user_token = OAuth2PasswordBearer(tokenUrl="auth/login", auto_error=False)
 
 
 def get_health_repository() -> HealthRepository:
@@ -151,9 +153,24 @@ def get_order_repository() -> OrderRepository:
 
 def get_order_service(
     repository: OrderRepository = Depends(get_order_repository),
+    user_service: UserService = Depends(get_user_service),
 ) -> OrderService:
-    """Provide an order service backed by the order repository."""
-    return OrderService(repository=repository)
+    """Provide an order service backed by order and user services."""
+    return OrderService(repository=repository, user_service=user_service)
+
+
+def get_reporting_service(
+    repository: OrderRepository = Depends(get_order_repository),
+) -> ReportingService:
+    """Provide a reporting service backed by the order repository."""
+    return ReportingService(order_repository=repository)
+
+
+def get_delivery_service(
+    order_service: OrderService = Depends(get_order_service),
+) -> DeliveryService:
+    """Provide a delivery service backed by the order lifecycle service."""
+    return DeliveryService(order_service=order_service)
 
 
 def get_checkout_service(

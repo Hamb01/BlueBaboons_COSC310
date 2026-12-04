@@ -31,7 +31,6 @@ class CartRepository:
 
     def get_active_cart(self, customer_id: str) -> Optional[Dict[str, Any]]:
         """Return the customer's active cart, or None if they do not have one."""
-        self.carts = self.store.load()
         for cart in self.carts.values():
             if cart["customer_id"] == customer_id and cart["status"] == "active":
                 return dict(cart)

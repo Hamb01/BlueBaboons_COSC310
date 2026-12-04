@@ -17,8 +17,8 @@ from app.repositories.user_repository import UserRepository
 from app.schemas.user_schema import User
 
 ACTIVE_CUSTOMER = {
-    "d02": {
-        "id": "d02",
+    "c02": {
+        "id": "c02",
         "username": "harambe47",
         "name": "Jane Doe",
         "email": "janedoe47@gmail.com",
@@ -65,18 +65,47 @@ def test_get_current_user_without_token_does_not_default_to_admin():
     repository.get_current_user.assert_not_called()
 
 
+def test_swagger_authorize_hides_unused_oauth_client_credentials():
+    with TestClient(app) as client:
+        response = client.get("/docs")
+        openapi = client.get("/openapi.json").json()
+        redirect_response = client.get("/docs/oauth2-redirect")
+
+    assert response.status_code == 200
+    assert '"client_id_password"' in response.text
+    assert '"client_secret_password"' in response.text
+    assert 'input.required = false' in response.text
+    assert 'passwordType.value = "request-body"' in response.text
+    assert openapi["components"]["schemas"]["Body_user_login_auth_login_post"][
+        "required"
+    ] == ["username", "password"]
+    assert redirect_response.status_code == 200
+
+
 def test_login_route_uses_the_real_user_service(isolated_user_repo):
     """Only the repository is replaced, so get_user_service and Depends() run for real."""
     isolated_user_repo.users = ACTIVE_CUSTOMER
     app.dependency_overrides[get_user_repository] = lambda: isolated_user_repo
     try:
         with TestClient(app) as client:
-            wrong = client.post("/auth/login", json={"username": "harambe47", "password": "nope"})
-            right = client.post("/auth/login",
-                                json={"username": "harambe47", "password": "superHardPassword1234"})
+            wrong = client.post(
+                "/auth/login",
+                data={"username": "harambe47", "password": "nope"},
+            )
+            right = client.post(
+                "/auth/login",
+                data={
+                    "username": "harambe47",
+                    "password": "superHardPassword1234",
+                },
+            )
     finally:
         app.dependency_overrides.clear()
 
     assert wrong.status_code == 401
     assert right.status_code == 200
-    assert right.json()
+    token_response = right.json()
+    assert token_response["token_type"] == "bearer"
+    assert isolated_user_repo.get_current_user(token_response["access_token"]).username == (
+        "harambe47"
+    )

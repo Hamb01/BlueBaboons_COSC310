@@ -272,9 +272,61 @@ This document records externally assisted content, AI tooling, and design assist
 - Ensured tests fulfill all requirements and that any new tests were helpful and functional.
 - Verified all tests passed.
 
-## M3 checkout recovery and order history
 
-- **Tool / Assistant** OpenAI Codex
-- **Scope** Checkout retry sequencing, restaurant name snapshot, order history
-  display, regression tests, and documentation.
-- **Verification** See the pull request for validation results.
+## Milestone 3
+## Added Frontend Functionality 2026-12-02
+- **Tool / Assistant:** Copilot 
+- **Scope / Assistance:**
+- Asked Copilot to add the ability for a user to change their order address to the frontend.
+- Copilot also created a test in test_frontend that checks if the implementation works.
+
+- **Verificaton**
+- Verified frontend functionality was indeed accurate with backend code.
+- Ensured Copilot's test fuctioned and properly tested the frontend feature it implemented.
+- Asked Copilot to explain its code, ensuring I and the team understood what it did in order to get the feature to function in the frontend.
+
+
+## Fixing SwaggerUI's authorize button 2026-12-03
+- **Tool / Assistant:** Github Copilot
+- **Scope / Assistance:**
+- Asked Copilot to alter the swagger UI so that the authorize button only required a username and a password be given
+- I changed how our dependency wiring worked so that it would be compadible with swagger
+- I then had Copilot go through and make sure that all of our modules/endpoints used these new dependencies instead of the old ones
+
+- **Verificaton**
+- I Carefully reviewed Copilot's generated code
+- I also had copilot explain the reasoning of all of it's changes to me, and theser changes matched my understanding of how we should be using swaggerUI (based on their documentation)
+- All tests passed and i also played around with the UI and all of the buttons that itried in the /docs section worked
+
+
+## Added several methods to delivery service 2026-12-03
+- **Tool / Assistant:** Copilot 
+- **Scope / Assistance:**
+- Asked Copilot to write methods to enforce business in delivery service.
+- Copilot wrote methods for creating a delivery, assigning a driver, and updating delivery status. It also added helper methods to aid in authorization, synchronization,a nd recovery.
+
+- **Verificaton**
+- Verified tests passed and that no other systems were broken due to implementation.
+- Ensured features implemented worked as Copilot explain they should.
+- Asked Copilot to explain its code, ensuring I and the team understood what the code did to meet the requirements.
+
+## Testing delivery system 2026-12-03
+- **Tool / Assistant:** Copilot 
+- **Scope / Assistance:**
+- Asked Copilot to write tests for the delivery system in test_deliveries.py and test_delivery_service.py.
+- Copliot wrote and tweaked tests from both files. I also asked what tests were missing when it came to getting satisfacotry coverage, and it to add tests to check role seperation, such as having a customer be unable to see delivery details only staff should have access to, which I did.
+
+- **Verificaton**
+- All tests written by copilot passed.
+- Tests were carefully read over, ensuring I and the team understood their purpose and that they were actually doing their job.
+- Asked Copilot to explain its though process ensuring no code additions were useless or unnecessary.
+
+## Checkout fulfillment for issue #109
+
+- **Tool / Assistant:** OpenAI Codex
+- **Scope / Assistance:** Implemented delivery and pickup selection in checkout,
+  persisted the selected method and address, and updated the cart and order
+  history. Added coverage for both checkout paths and older delivery orders.
+- **Verification:** All 230 pytest cases passed. Codex exercised delivery and
+  pickup in Chrome and confirmed that both orders showed the correct address
+  after a page reload.
