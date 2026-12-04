@@ -4,9 +4,11 @@ import pytest
 from app.api.deps import get_current_user, get_order_repository
 from app.main import app
 from app.repositories.order_repository import OrderRepository
+from app.repositories.user_repository import UserRepository
 from app.schemas.user_schema import RestaurantAdmin, SupportStaff
 from app.services.delivery_service import DeliveryService
 from app.services.order_service import OrderService
+from app.services.user_service import UserService
 
 
 def make_order(
@@ -299,10 +301,18 @@ def test_customer_can_cancel_own_placed_order_once(
 ):
     created = order_repo.create_order(make_order())
     headers = login(isolated_user_repo, "c01")
+    starting_balance = isolated_user_repo.get_user_data_from_id("c01").balance
 
     response = api.post(f"/orders/{created['id']}/cancel", headers=headers)
     assert response.status_code == 200
     assert response.json()["status"] == "cancelled"
+    refunded_balance = starting_balance + created["total"]
+    assert isolated_user_repo.get_user_data_from_id("c01").balance == pytest.approx(
+        refunded_balance
+    )
+    assert isolated_user_repo.store.load()["c01"]["balance"] == pytest.approx(
+        refunded_balance
+    )
     assert OrderRepository(data_dir=isolated_data_dir).get_order(created["id"])[
         "status"
     ] == "cancelled"
@@ -313,6 +323,9 @@ def test_customer_can_cancel_own_placed_order_once(
 
     retry = api.post(f"/orders/{created['id']}/cancel", headers=headers)
     assert retry.status_code == 409
+    assert isolated_user_repo.get_user_data_from_id("c01").balance == pytest.approx(
+        refunded_balance
+    )
     assert order_repo.get_order(created["id"])["status"] == "cancelled"
 
     progressed_order = order_repo.create_order(make_order())
@@ -326,7 +339,51 @@ def test_customer_can_cancel_own_placed_order_once(
         headers=headers,
     )
     assert progressed_cancel.status_code == 409
+    assert isolated_user_repo.get_user_data_from_id("c01").balance == pytest.approx(
+        refunded_balance
+    )
     assert order_repo.get_order(progressed_order["id"])["status"] == "preparing"
+
+
+def test_pending_cancellation_recovers_after_journal_clear_failure(
+    order_repo, isolated_user_repo, isolated_data_dir, monkeypatch
+):
+    created = order_repo.create_order(make_order())
+    starting_balance = isolated_user_repo.get_user_data_from_id("c01").balance
+    customer = isolated_user_repo.get_user_data_from_id("c01")
+    service = OrderService(
+        repository=order_repo,
+        user_service=UserService(repository=isolated_user_repo),
+    )
+    save_operation = service.operation_store.save
+
+    def fail_journal_clear(operations):
+        if not operations:
+            raise OSError("Simulated journal clear failure")
+        save_operation(operations)
+
+    monkeypatch.setattr(service.operation_store, "save", fail_journal_clear)
+
+    with pytest.raises(OSError, match="Simulated journal clear failure"):
+        service.cancel_order(created["id"], customer)
+
+    refunded_balance = starting_balance + created["total"]
+    assert order_repo.get_order(created["id"])["status"] == "cancelled"
+    assert UserRepository(data_dir=isolated_data_dir).get_user_data_from_id(
+        "c01"
+    ).balance == pytest.approx(refunded_balance)
+
+    reloaded_user_repo = UserRepository(data_dir=isolated_data_dir)
+    recovered_service = OrderService(
+        repository=OrderRepository(data_dir=isolated_data_dir),
+        user_service=UserService(repository=reloaded_user_repo),
+    )
+
+    assert recovered_service.repository.get_order(created["id"])["status"] == "cancelled"
+    assert reloaded_user_repo.get_user_data_from_id("c01").balance == pytest.approx(
+        refunded_balance
+    )
+    assert recovered_service.operation_store.load() == {}
 
 
 def test_customer_cannot_cancel_another_customers_order(
