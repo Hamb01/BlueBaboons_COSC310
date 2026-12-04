@@ -184,7 +184,14 @@
   </dialog>
 
   <dialog id="orders-dialog" class="drawer" aria-labelledby="orders-title">
-    <div class="drawer-head"><h2 id="orders-title">My orders</h2><button id="close-orders" type="button" class="icon-button" aria-label="Close orders"><i class="ph ph-x" aria-hidden="true"></i></button></div>
+    <div class="drawer-head">
+      <h2 id="orders-title">My orders</h2>
+      <div class="drawer-head-actions">
+        <button id="refresh-orders" type="button" class="ghost small">Refresh</button>
+        <button id="close-orders" type="button" class="icon-button" aria-label="Close orders"><i class="ph ph-x" aria-hidden="true"></i></button>
+      </div>
+    </div>
+    <p id="orders-feedback" class="form-status" role="status"></p>
     <div id="orders-list" class="orders-list" aria-live="polite"></div>
   </dialog>
 </body>
