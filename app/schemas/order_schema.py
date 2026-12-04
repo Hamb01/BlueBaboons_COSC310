@@ -33,6 +33,15 @@ class CheckoutRequest(BaseModel):
     fulfillment_method: FulfillmentMethod = "delivery"
 
 
+class DeliveryAddressSnapshot(BaseModel):
+    """The customer's complete delivery address at checkout."""
+
+    address: str
+    city: str
+    province: str
+    postal_code: str
+
+
 class Order(BaseModel):
     """A placed order."""
 
@@ -44,6 +53,7 @@ class Order(BaseModel):
     fulfillment_method: FulfillmentMethod = "delivery"
     delivery_address: str | None = None
     checkout_delivery_address: str | None = None
+    checkout_delivery_address_details: DeliveryAddressSnapshot | None = None
     pickup_address: str | None = None
     items: list[OrderItem]
     subtotal: float = Field(..., ge=0)

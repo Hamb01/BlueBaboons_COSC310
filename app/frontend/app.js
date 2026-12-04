@@ -7,6 +7,10 @@ const editor = $('#editor');
 const restaurantForm = $('#restaurant-form');
 const loginDialog = $('#login-dialog');
 const loginForm = $('#login-form');
+const customerDialog = $('#customer-dialog');
+const customerForm = $('#customer-form');
+const profileFields = ['name', 'email', 'address', 'city', 'province', 'postal_code'];
+let editingProfile = false;
 const cartDialog = $('#cart-dialog');
 const ordersDialog = $('#orders-dialog');
 const restaurantsById = new Map();
@@ -134,6 +138,8 @@ function setAccountLabel(name, role) {
 function showSignedOut() {
   $('#account').hidden = true;
   $('#sign-in').hidden = false;
+  $('#sign-up').hidden = false;
+  $('#open-profile').hidden = true;
   $('#sign-out').hidden = true;
   $('#open-orders').hidden = true;
   $('#open-cart').hidden = false;
@@ -148,6 +154,8 @@ async function refreshAccount() {
     return showSignedOut();
   }
   $('#sign-in').hidden = true;
+  $('#sign-up').hidden = true;
+  $('#open-profile').hidden = user.role !== 'customer';
   $('#sign-out').hidden = false;
   if (user.role === 'customer') {
     $('#open-orders').hidden = false;
@@ -173,6 +181,7 @@ loginForm.addEventListener('submit', async event => {
   const submit = $('#submit-login');
   submit.disabled = true;
   $('#login-error').textContent = '';
+  $('#login-status').textContent = '';
   try {
     const tokenResponse = await request('/auth/login', {
       method: 'POST',
@@ -205,7 +214,7 @@ for (const chip of document.querySelectorAll('.demo-accounts .chip')) {
   });
 }
 
-$('#sign-in').addEventListener('click', () => loginDialog.showModal());
+$('#sign-in').addEventListener('click', () => askToSignIn());
 $('#close-login').addEventListener('click', () => loginDialog.close());
 $('#sign-out').addEventListener('click', () => {
   setToken(null);
@@ -216,9 +225,108 @@ $('#sign-out').addEventListener('click', () => {
 });
 
 function askToSignIn(message) {
-  showMessage(message);
+  $('#login-status').textContent = '';
+  $('#login-error').textContent = '';
+  if (message) showMessage(message);
   loginDialog.showModal();
 }
+
+// ---------------------------------------------------------------- customer account
+const customerInputs = customerForm.elements;
+const customerError = $('#customer-error');
+
+function setCustomerFormBusy(busy) {
+  $('#customer-fields').disabled = busy;
+  $('#save-customer').disabled = busy;
+  $('#deactivate-customer').disabled = busy;
+  $('#close-customer').disabled = busy;
+}
+
+async function openCustomerForm(profile) {
+  editingProfile = profile;
+  customerForm.reset();
+  customerError.textContent = '';
+  const title = profile ? 'My profile' : 'Create account';
+  $('#customer-title').textContent = title;
+  $('#save-customer').textContent = profile ? 'Save changes' : title;
+  $('#customer-password').hidden = profile;
+  customerInputs.password.disabled = profile;
+  customerInputs.username.readOnly = profile;
+  $('#deactivate-customer').hidden = true;
+  setCustomerFormBusy(profile);
+  customerDialog.showModal();
+
+  if (!profile) return;
+  try {
+    const me = await authRequest('/customers/me');
+    for (const name of ['username', ...profileFields]) customerInputs[name].value = me[name];
+    setCustomerFormBusy(false);
+    $('#deactivate-customer').hidden = false;
+  } catch (error) {
+    customerError.textContent = error.message;
+    $('#close-customer').disabled = false;
+  }
+}
+
+$('#sign-up').addEventListener('click', () => openCustomerForm(false));
+$('#open-profile').addEventListener('click', () => openCustomerForm(true));
+$('#close-customer').addEventListener('click', () => customerDialog.close());
+customerDialog.addEventListener('cancel', event => {
+  if ($('#close-customer').disabled) event.preventDefault();
+});
+
+customerForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const payload = Object.fromEntries(profileFields.map(name => [name, customerInputs[name].value.trim()]));
+  if (!editingProfile) {
+    payload.username = customerInputs.username.value.trim();
+    payload.password = customerInputs.password.value;
+  }
+  setCustomerFormBusy(true);
+  customerError.textContent = '';
+  try {
+    if (editingProfile) {
+      const me = await authRequest('/customers/me', jsonBody('PATCH', payload));
+      setAccountLabel(me.name.split(' ')[0], 'customer');
+      customerDialog.close();
+      showMessage('Profile saved.');
+    } else {
+      await request('/customers', jsonBody('POST', payload));
+      customerDialog.close();
+      loginForm.reset();
+      loginForm.elements.username.value = payload.username;
+      $('#login-error').textContent = '';
+      $('#login-status').textContent = 'Account created. Sign in with your new password.';
+      loginDialog.showModal();
+      loginForm.elements.password.focus();
+    }
+    customerForm.reset();
+  } catch (error) {
+    customerError.textContent = error.message;
+  } finally {
+    setCustomerFormBusy(false);
+  }
+});
+
+$('#deactivate-customer').addEventListener('click', async () => {
+  if (!window.confirm('Deactivate your account? You will be signed out.')) return;
+  setCustomerFormBusy(true);
+  customerError.textContent = '';
+  try {
+    await authRequest('/customers/me/deactivate', {method: 'POST'});
+    setToken(null);
+    showSignedOut();
+    customerDialog.close();
+    customerForm.reset();
+    showMessage('Account deactivated.');
+    const selected = restaurantList.querySelector('[aria-pressed="true"]');
+    if (selected) showRestaurant(selected.dataset.id);
+  } catch (error) {
+    customerError.textContent = error.message;
+  } finally {
+    setCustomerFormBusy(false);
+  }
+});
 
 // ---------------------------------------------------------------- cart
 function setCartCount(count) {
@@ -337,7 +445,7 @@ $('#checkout').addEventListener('click', async () => {
     const order = await authRequest('/checkout', jsonBody('POST', {fulfillment_method: fulfillment.value}));
     const destination = order.fulfillment_method === 'pickup'
       ? `Pick up at ${order.pickup_address}.`
-      : `Delivery to ${order.delivery_address}.`;
+      : `Delivery to ${formatDeliveryAddress(order)}.`;
     const done = element('div', undefined, 'success');
     const view = button('View my orders', 'primary', 'receipt');
     view.addEventListener('click', () => { cartDialog.close(); openOrders(); });
@@ -360,6 +468,13 @@ $('#checkout').addEventListener('click', async () => {
 });
 
 // ---------------------------------------------------------------- orders
+function formatDeliveryAddress(order) {
+  const details = order.checkout_delivery_address_details;
+  if (!details || order.delivery_address !== details.address) return order.delivery_address;
+  return [details.address, details.city, [details.province, details.postal_code].filter(Boolean).join(' ')]
+    .filter(Boolean).join(', ');
+}
+
 function renderOrderCard(order) {
   const card = element('article', undefined, 'order-card');
   const head = element('header');
@@ -379,7 +494,7 @@ function renderOrderCard(order) {
   const isPickup = order.fulfillment_method === 'pickup';
   address.append(
     element('strong', isPickup ? 'Pickup address: ' : 'Delivery address: '),
-    document.createTextNode(isPickup ? order.pickup_address : order.delivery_address),
+    document.createTextNode(isPickup ? order.pickup_address : formatDeliveryAddress(order)),
   );
   card.append(
     head,

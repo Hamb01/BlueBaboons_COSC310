@@ -60,6 +60,17 @@ In `/docs`, select **Authorize** and enter a demo username and password. For
 direct API calls, send the access token as a Bearer authorization token.
 These passwords are for local demos only.
 
+### Customer accounts
+
+In `/ui/`, select **Create account**, enter your account details and delivery
+address, then sign in. Open **My profile** to edit your name, email, or delivery
+address. To deactivate the account, select **Deactivate account** and confirm.
+The frontend then signs you out.
+
+Profile address changes apply to future delivery orders. Open **My orders** to
+see the address saved for each order. You can change an eligible order's
+destination individually with **Change address**.
+
 Stop the container with `docker compose stop`. Resume with `docker compose start`.
 Use `docker compose down` to remove the stack. Use `docker compose up --build`
 after code changes to build the updated application.
@@ -240,7 +251,9 @@ Insufficient credit leaves the cart and balance as they were before checkout.
 An order stores the restaurant ID and display name, item IDs, names, unit prices,
 quantities, fulfillment address, subtotal, and total as they were at checkout.
 The address editor can update the destination in `delivery_address`. The
-original address is available in `checkout_delivery_address`. Older records can
+original street address is available in `checkout_delivery_address`.
+New delivery orders also include the complete original address in
+`checkout_delivery_address_details`. Older records can
 omit the restaurant name and original address. Order history uses the current
 restaurant name if loaded, then falls back to the restaurant ID. API clients
 can use the stored `delivery_address` when the original snapshot is unavailable.

@@ -340,3 +340,15 @@ This document records externally assisted content, AI tooling, and design assist
 - **Verification:** Exercised order-write and cart-close failures, recovery
   with new repository instances, concurrent checkout requests, and order
   history after restaurant, menu, price, and address changes.
+
+## Customer account and address history for issue #167
+
+- **Tool / Assistant:** OpenAI Codex
+- **Scope / Assistance:** Connected the account forms to the customer API,
+  added registration and profile validation, and stored the complete delivery
+  address on new orders. Added a regression test for ordering before and after
+  a profile change. Diagnosed the FastAPI and OpenTelemetry compatibility
+  failure from the GitHub Actions log and reproduced it on Python 3.12.
+- **Verification:** All 245 pytest cases passed on Python 3.12. Codex used Chrome
+  to verify registration, validation and duplicate feedback, sign-in, profile
+  edits, two distinct saved order addresses after reload, and deactivation.

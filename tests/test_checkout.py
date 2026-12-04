@@ -649,3 +649,70 @@ def test_concurrent_checkouts_of_same_cart_charge_once(
     assert isolated_user_repo.store.load()["c01"]["balance"] == pytest.approx(
         starting_balance - cart.total
     )
+
+
+def test_new_customer_can_sign_in_move_and_deactivate(checkout_client):
+    """The account UI's API flow preserves the delivery address on earlier orders."""
+    account = {
+        "username": "moving-customer",
+        "name": "Moving Customer",
+        "email": "moving@example.com",
+        "password": "FreshPassword1234",
+        "address": "1 First Street",
+        "city": "Kelowna",
+        "province": "BC",
+        "postal_code": "V1Y 2B3",
+    }
+    invalid = checkout_client.post("/customers", json={**account, "email": "invalid"})
+    assert invalid.status_code == 422
+    assert checkout_client.post("/customers", json={**account, "city": " "}).status_code == 422
+    registered = checkout_client.post("/customers", json=account)
+    assert registered.status_code == 201
+    assert registered.json()["username"] == account["username"]
+    assert "password" not in registered.json()
+    duplicate = checkout_client.post("/customers", json=account)
+    assert duplicate.status_code == 409
+    assert "already taken" in duplicate.json()["message"]
+
+    credentials = {key: account[key] for key in ("username", "password")}
+    signed_in = checkout_client.post("/auth/login", data=credentials)
+    assert signed_in.status_code == 200
+    headers = {"Authorization": f"Bearer {signed_in.json()['access_token']}"}
+    profile = checkout_client.get("/customers/me", headers=headers)
+    assert profile.status_code == 200
+    assert profile.json()["address"] == account["address"]
+
+    line = {"restaurant_id": "r01", "menu_item_id": "m01", "quantity": 1}
+    assert checkout_client.post("/cart/items", headers=headers, json=line).status_code == 200
+    before = checkout_client.post("/checkout", headers=headers)
+    assert before.status_code == 201
+    assert before.json()["delivery_address"] == account["address"]
+
+    updated_address = {
+        "address": "2 Second Street", "city": "Calgary",
+        "province": "AB", "postal_code": "T2P 1J9",
+    }
+    original_profile = checkout_client.get("/customers/me", headers=headers).json()
+    invalid_update = checkout_client.patch(
+        "/customers/me", headers=headers, json={**updated_address, "email": "invalid"},
+    )
+    assert invalid_update.status_code == 422
+    assert checkout_client.get("/customers/me", headers=headers).json() == original_profile
+    updated_profile = {**updated_address, "name": "Updated Customer", "email": "updated@example.com"}
+    updated = checkout_client.patch("/customers/me", headers=headers, json=updated_profile)
+    assert updated.status_code == 200
+    assert {key: updated.json()[key] for key in updated_profile} == updated_profile
+    assert checkout_client.post("/cart/items", headers=headers, json=line).status_code == 200
+    after = checkout_client.post("/checkout", headers=headers)
+    assert after.status_code == 201
+    orders = checkout_client.get("/customers/me/orders", headers=headers).json()
+    addresses = {order["id"]: order["checkout_delivery_address_details"] for order in orders}
+    assert addresses == {
+        before.json()["id"]: {key: account[key] for key in updated_address},
+        after.json()["id"]: updated_address,
+    }
+    assert after.json()["delivery_address"] == updated_address["address"]
+
+    assert checkout_client.post("/customers/me/deactivate", headers=headers).status_code == 204
+    assert checkout_client.get("/customers/me", headers=headers).status_code == 403
+    assert checkout_client.post("/auth/login", data=credentials).status_code == 403

@@ -105,11 +105,18 @@ class CheckoutService:
             raise CheckoutConflictError("The restaurant is closed.")
 
         delivery_address = None
+        delivery_details = None
         pickup_address = None
         if fulfillment_method == "pickup":
             pickup_address = restaurant.address
         else:
             delivery_address = self.extract_delivery_address(customer)
+            delivery_details = {
+                "address": delivery_address,
+                "city": customer.city,
+                "province": customer.province,
+                "postal_code": customer.postal_code,
+            }
 
         order_items: list[dict[str, Any]] = []
         subtotal_dec = Decimal("0.00")
@@ -148,6 +155,7 @@ class CheckoutService:
             "fulfillment_method": fulfillment_method,
             "delivery_address": delivery_address,
             "checkout_delivery_address": delivery_address,
+            "checkout_delivery_address_details": delivery_details,
             "pickup_address": pickup_address,
             "items": order_items,
             "subtotal": float(subtotal_dec),

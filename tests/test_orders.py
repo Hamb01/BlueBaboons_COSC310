@@ -74,6 +74,7 @@ def test_customer_can_read_legacy_delivery_order_after_reload(
         "pickup_address": None,
         "restaurant_name": None,
         "checkout_delivery_address": None,
+        "checkout_delivery_address_details": None,
     }
 
 
