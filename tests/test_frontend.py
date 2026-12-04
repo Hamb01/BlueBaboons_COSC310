@@ -61,6 +61,15 @@ def test_frontend_has_sign_in_and_cart(client: TestClient):
     assert 'id="customer-deactivation-form"' in page
 
 
+def test_frontend_demo_accounts_include_developer_and_delivery_driver(client: TestClient):
+    page = client.get('/ui/').text
+    assert 'data-username="Hamb01" data-password="password">Developer</button>' in page
+    assert (
+        'data-username="mr_driver_guy518" data-password="I_Love_Trucks">'
+        'Delivery driver</button>'
+    ) in page
+
+
 def test_frontend_exposes_specialty_registration_and_approvals(client: TestClient):
     page = client.get('/ui/').text
     script = client.get('/ui/app.js').text

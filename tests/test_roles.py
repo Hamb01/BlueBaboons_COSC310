@@ -11,7 +11,13 @@ from app.repositories.restaurant_repository import RestaurantRepository
 from app.repositories.user_repository import UserRepository
 
 SEED_DATA = Path(__file__).resolve().parents[1] / "data"
-LOGINS = {"o01": ("owner1", "owner1pass"), "o02": ("owner2", "owner2pass"), "a01": ("admin1", "admin1pass")}
+LOGINS = {
+    "o01": ("owner1", "owner1pass"),
+    "o02": ("owner2", "owner2pass"),
+    "a01": ("admin1", "admin1pass"),
+    "d01": ("Hamb01", "password"),
+    "s01": ("mr_driver_guy518", "I_Love_Trucks"),
+}
 
 
 @pytest.fixture
@@ -55,6 +61,17 @@ def test_authenticated_identity_reports_server_resolved_role(
     assert identity.status_code == 200
     assert identity.json()["role"] == expected_role
     assert identity.json()["name"] == expected_name
+
+
+@pytest.mark.parametrize(
+    ("user_id", "expected_role"),
+    [("d01", "developer"), ("s01", "delivery_driver")],
+)
+def test_specialty_demo_accounts_can_sign_in(role_client, user_id, expected_role):
+    identity = role_client.get("/auth/me", headers=sign_in(role_client, user_id))
+
+    assert identity.status_code == 200
+    assert identity.json()["role"] == expected_role
 
 
 def test_owner_can_edit_own_restaurant_and_menu(role_client):
