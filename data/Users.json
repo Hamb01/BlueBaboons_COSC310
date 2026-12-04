@@ -74,5 +74,29 @@
             "r01",
             "r02"
         ]
+    },
+    "d01": {
+        "id": "d01",
+        "username": "Hamb01",
+        "name": "Isaac Meyer",
+        "email": "isaac.bobmeyer@gmail.com",
+        "password": "b6U6Tw1UEnJ6o+/aI68yzEvK/0v6TcUmOTNK1hqoJXw=",
+        "hash_salt": "JgWQI7uQWkZFhhzh92a8iw==",
+        "account_is_active": true,
+        "reason_for_deactivation": ""
+    },
+    "s01": {
+        "id": "s01",
+        "username": "mr_driver_guy518",
+        "name": "David Truck",
+        "email": "DTG@gmail.com",
+        "password": "lLZemkjIvbxa6Ey7JprtGuvjN4a3ZTyA5+RYnFLr5QA=",
+        "hash_salt": "zAsX3ywp/3+99OToQX3b6w==",
+        "account_is_active": true,
+        "reason_for_deactivation": "",
+        "assigned_restaurants": [
+            "r01",
+            "r02"
+        ]
     }
 }
