@@ -54,8 +54,10 @@ The root `/` returns a JSON API overview.
 | Owner | `owner2` | `owner2pass` | Owns restaurant `r02` |
 | Admin | `admin1` | `admin1pass` | Can edit every restaurant |
 
-Sign in with `POST /auth/login` (or **Sign in** on `/ui/`) and send the returned
-token as `Authorization: Bearer <token>`. In `/docs`, select **Authorize**.
+Sign in with `POST /auth/login` (or **Sign in** on `/ui/`). The endpoint returns
+an OAuth2 token response containing `access_token` and `token_type: "bearer"`.
+In `/docs`, select **Authorize** and enter a demo username and password. For
+direct API calls, send the access token as a Bearer authorization token.
 These passwords are for local demos only.
 
 Stop the container with `docker compose stop`. Resume with `docker compose start`.
@@ -148,7 +150,7 @@ Checkout and order history are available through the API
 | POST | `/restaurants/{restaurant_id}/menu` | Add menu item (owner/admin) |
 | PUT / PATCH | `/restaurants/{restaurant_id}/menu/{item_id}` | Update menu item, availability, or `is_active` (owner/admin) |
 | DELETE | `/restaurants/{restaurant_id}/menu/{menu_item_id}` | Delete menu item (owner/admin, 204) |
-| POST | `/auth/login` | Sign in; returns a JWT |
+| POST | `/auth/login` | Sign in; returns an OAuth2 bearer-token response |
 | GET / PATCH | `/customers/me` | View or update my account |
 | POST | `/customers/me/deactivate` | Deactivate my account |
 | POST | `/customers/{customer_id}/deactivate` | Admin deactivates a customer |
@@ -216,7 +218,8 @@ The server assigns restaurant IDs. The update model also accepts partial fields.
 ### Customer-to-order workflow
 
 ```text
-POST /auth/login            {"username": "UserName1", "password": "HardPassword1234"}
+POST /auth/login            form: username=UserName1, password=HardPassword1234
+                            -> {"access_token": "<JWT>", "token_type": "bearer"}
 POST /cart/items            {"restaurant_id": "r01", "menu_item_id": "m01", "quantity": 2}
 PATCH /cart/items/m01       {"quantity": 3}
 POST /checkout              -> 201 order with price snapshot; cart is closed
