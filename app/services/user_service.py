@@ -16,7 +16,7 @@ from app.schemas.user_schema import (
     RestaurantOwnerResponse,
     RestaurantAdmin,
     RestaurantOwner,
-    SupportStaff,
+    DeliveryDriver,
     User,
     UserCreate,
     UserResponse,
@@ -458,7 +458,7 @@ class UserService:
             return self._to_owner_response(user_data)
         if isinstance(user_data, RestaurantAdmin):
             return self._to_admin_response(user_data)
-        if isinstance(user_data, (Developer, SupportStaff)):
+        if isinstance(user_data, (Developer, DeliveryDriver)):
             return self._to_user_response(user_data)
 
         raise ServerError("Account creation returned an unsupported user type")

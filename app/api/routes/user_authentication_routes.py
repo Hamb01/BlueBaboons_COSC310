@@ -11,7 +11,7 @@ from app.schemas.user_schema import (
     OAuth2TokenResponse,
     RestaurantAdmin,
     RestaurantOwner,
-    SupportStaff,
+    DeliveryDriver,
     User,
 )
 from app.services.user_service import UserService
@@ -30,8 +30,8 @@ def get_authenticated_user(current_user: User = Depends(get_current_active_user)
         role = "admin"
     elif isinstance(current_user, Developer):
         role = "developer"
-    elif isinstance(current_user, SupportStaff):
-        role = "support"
+    elif isinstance(current_user, DeliveryDriver):
+        role = "delivery_driver"
     else:
         raise TypeError(
             f"Unsupported authenticated user type: {type(current_user).__name__}"

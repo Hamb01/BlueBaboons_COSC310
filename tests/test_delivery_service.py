@@ -5,7 +5,7 @@ import pytest
 
 from app.core.exceptions import CheckoutConflictError, DataPersistenceError
 from app.repositories.order_repository import OrderRepository
-from app.schemas.user_schema import RestaurantAdmin, SupportStaff
+from app.schemas.user_schema import DeliveryDriver, RestaurantAdmin
 from app.services.delivery_service import DeliveryService
 from app.services.order_service import OrderService
 
@@ -58,7 +58,7 @@ def assigned_delivery(empty_isolated_data_dir):
         }
     )
     delivery = service.create_delivery(order["id"], admin)
-    current_driver = SupportStaff(
+    current_driver = DeliveryDriver(
         id="s01",
         username="current-driver",
         name="Current Driver",
@@ -160,7 +160,7 @@ def test_driver_assignment_cannot_race_with_dispatch(
     order_repository, service, admin, order, delivery, current_driver = (
         assigned_delivery
     )
-    replacement_driver = SupportStaff(
+    replacement_driver = DeliveryDriver(
         id="s02",
         username="replacement-driver",
         name="Replacement Driver",

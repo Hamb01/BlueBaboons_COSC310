@@ -24,8 +24,8 @@ from app.schemas.user_schema import (
     RestaurantAdminCreate,
     RestaurantOwner,
     RestaurantOwnerCreate,
-    SupportStaff,
-    SupportStaffCreate,
+    DeliveryDriver,
+    DeliveryDriverCreate,
     User,
     UserCreate,
     UserLogin,
@@ -185,10 +185,10 @@ new_developer = DeveloperCreate(
     password="pigeonLover1973",
 )
 
-new_support_staff = SupportStaffCreate(
-    username="DeliveryGuy",
-    name="new_customer",
-    email="legally_distinct_email@gmail.com",
+new_delivery_driver = DeliveryDriverCreate(
+    username="delivery_driver",
+    name="New Delivery Driver",
+    email="legally_distinct_driver@example.com",
     password="pigeonLover1973",
 )
 
@@ -204,7 +204,7 @@ def test_add_new_user(isolated_user_repo):
     admin = isolated_user_repo.add_new_user(new_admin)
     owner = isolated_user_repo.add_new_user(new_owner)
     developer = isolated_user_repo.add_new_user(new_developer)
-    support_staff = isolated_user_repo.add_new_user(new_support_staff)
+    delivery_driver = isolated_user_repo.add_new_user(new_delivery_driver)
 
     with pytest.raises(InvalidRequestError):
         isolated_user_repo.add_new_user(incomplete_customer)
@@ -218,7 +218,7 @@ def test_add_new_user(isolated_user_repo):
     assert not admin.account_is_active
     assert owner.model_dump() == isolated_user_repo.users["o03"]
     assert isinstance(developer, Developer)
-    assert not support_staff.password == new_support_staff.password #verify password is scrambled
+    assert not delivery_driver.password == new_delivery_driver.password #verify password is scrambled
 
     stored_password = base64.b64decode(owner.password.encode('utf-8'))
     

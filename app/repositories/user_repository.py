@@ -35,8 +35,8 @@ from app.schemas.user_schema import (
     RestaurantAdminCreate,
     RestaurantOwner,
     RestaurantOwnerCreate,
-    SupportStaff,
-    SupportStaffCreate,
+    DeliveryDriver,
+    DeliveryDriverCreate,
     User,
     UserCreate,
     UserLogin,
@@ -89,7 +89,7 @@ class UserRepository:
                         case 'd':
                             userdata = Developer.model_validate(data)
                         case 's':
-                            userdata = SupportStaff.model_validate(data)
+                            userdata = DeliveryDriver.model_validate(data)
                         case _:
                             raise UserNotFoundError(username)
                     return userdata
@@ -133,7 +133,7 @@ class UserRepository:
                     case 'd':
                         userdata = Developer.model_validate(data)
                     case 's':
-                        userdata = SupportStaff.model_validate(data)
+                        userdata = DeliveryDriver.model_validate(data)
                     case _:
                         raise UserNotFoundError(user_id)
                 return userdata
@@ -143,14 +143,14 @@ class UserRepository:
                 str(self.master_file), "Data is in the wrong form"
             ) from exc
 
-    def list_active_support_staff_for_restaurant(
+    def list_active_delivery_drivers_for_restaurant(
         self, restaurant_id: str
-    ) -> list[SupportStaff]:
-        """Return active support staff assigned to the requested restaurant."""
+    ) -> list[DeliveryDriver]:
+        """Return active delivery drivers assigned to the requested restaurant."""
         self.users = self.store.load()
         try:
             return [
-                SupportStaff.model_validate(data)
+                DeliveryDriver.model_validate(data)
                 for user_id, data in self.users.items()
                 if user_id.startswith("s")
                 and data.get("account_is_active", False)
@@ -351,9 +351,9 @@ class UserRepository:
                 AccountStatusAndRole.ACTIVE_DEVELOPER,
                 AccountStatusAndRole.DEACTIVATED_DEVELLOPER,
             ),
-            SupportStaff: (
-                AccountStatusAndRole.ACTIVE_SUPPORT_STAFF,
-                AccountStatusAndRole.DEACTIVATED_SUPPORT_STAFF,
+            DeliveryDriver: (
+                AccountStatusAndRole.ACTIVE_DELIVERY_DRIVER,
+                AccountStatusAndRole.DEACTIVATED_DELIVERY_DRIVER,
             ),
         }
         for user_type, statuses in role_statuses.items():
@@ -500,14 +500,14 @@ class UserRepository:
                 "reason_for_deactivation": "User Account may be approved by Developer",
             })
             created_user = Developer.model_validate(data)
-        elif isinstance(new_user, SupportStaffCreate):
+        elif isinstance(new_user, DeliveryDriverCreate):
             user_id = next_id_in_store(self.store, "s")
             data.update({
                 "id": user_id,
                 "account_is_active": False,
                 "reason_for_deactivation": "User Account may be approved by Developer or Restaurant Admin",
             })
-            created_user = SupportStaff.model_validate(data)
+            created_user = DeliveryDriver.model_validate(data)
         else:
             raise InvalidRequestError("data does not sufficiently represent a new user")
 

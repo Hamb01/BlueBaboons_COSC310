@@ -374,3 +374,16 @@ This document records externally assisted content, AI tooling, and design assist
   in Chrome, Codex verified checkout, pickup cancellation, a rejected
   cancellation after the order advanced, driver assignment and delivery
   progress, and the delivered and cancelled orders after reload.
+
+
+## Adding Admin and Owner functionality 2026-12-03
+- **Tool / Assistant:** Copilot 
+- **Scope / Assistance:**
+- I had Copilot modify the frontend so that you can request delivery and pickup and so that owners/admins can progress orders through their readiness states and can assign delivery drivers
+- I also had copilot rename the support_staff role to delivery_driver for added clarity
+
+- **Verificaton**
+- All tests written by copilot passed.
+- Tests were carefully read over, ensuring I and the team understood their purpose and that they were actually doing their job.
+- Asked Copilot to explain its though process ensuring no code additions were useless or unnecessary.
+- In addition, i spend a good 5 minutes playing around in the frontend and all the features i tested function as expected

@@ -19,7 +19,11 @@ from app.schemas.delivery_schema import (
     DeliveryStatus,
 )
 from app.schemas.order_schema import Order, OrderStatus
-from app.schemas.user_schema import Customer, SupportStaff, User
+from app.schemas.user_schema import (
+    Customer,
+    DeliveryDriver as DeliveryDriverUser,
+    User,
+)
 from app.services.order_service import ORDER_TRANSITIONS, OrderService
 
 DELIVERY_TRANSITIONS = {
@@ -97,7 +101,7 @@ class DeliveryService:
         self.order_service.authorize_restaurant_access(restaurant_id, current_user)
         return [
             DeliveryDriver(user_id=driver.id, name=driver.name)
-            for driver in self.user_repository.list_active_support_staff_for_restaurant(
+            for driver in self.user_repository.list_active_delivery_drivers_for_restaurant(
                 restaurant_id
             )
         ]
@@ -121,7 +125,7 @@ class DeliveryService:
     def assign_driver(
         self, delivery_id: str, driver_id: str, current_user: User
     ) -> Delivery:
-        """Assign a restaurant-authorized SupportStaff member before dispatch."""
+        """Assign a restaurant-authorized delivery driver before dispatch."""
         with self._transition_lock:
             self._recover_pending_operations()
             delivery_data = self._require_delivery(delivery_id)
@@ -136,7 +140,7 @@ class DeliveryService:
 
             driver = self.user_repository.get_user_data_from_id(driver_id)
             if (
-                not isinstance(driver, SupportStaff)
+                not isinstance(driver, DeliveryDriverUser)
                 or order_data["restaurant_id"] not in driver.assigned_restaurants
             ):
                 raise UserNotAuthorizedError(

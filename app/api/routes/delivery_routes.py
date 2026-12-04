@@ -99,7 +99,7 @@ def list_restaurant_delivery_drivers(
     user: User = Depends(get_current_active_user),
     service: DeliveryService = Depends(get_delivery_service),
 ) -> list[DeliveryDriver]:
-    """Return active support staff assigned to an authorized restaurant."""
+    """Return active delivery drivers assigned to an authorized restaurant."""
     return service.list_restaurant_drivers(restaurant_id, user)
 
 
@@ -141,7 +141,7 @@ def assign_delivery_driver(
     user: User = Depends(get_current_active_user),
     service: DeliveryService = Depends(get_delivery_service),
 ) -> Delivery:
-    """Assign a restaurant-authorized support staff member to a delivery."""
+    """Assign a restaurant-authorized delivery driver to a delivery."""
     return service.assign_driver(delivery_id, payload.driver_id, user)
 
 
