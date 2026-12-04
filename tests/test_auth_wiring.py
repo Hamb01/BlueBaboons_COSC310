@@ -17,8 +17,8 @@ from app.repositories.user_repository import UserRepository
 from app.schemas.user_schema import User
 
 ACTIVE_CUSTOMER = {
-    "d02": {
-        "id": "d02",
+    "c02": {
+        "id": "c02",
         "username": "harambe47",
         "name": "Jane Doe",
         "email": "janedoe47@gmail.com",
@@ -82,10 +82,10 @@ def test_swagger_authorize_hides_unused_oauth_client_credentials():
     assert redirect_response.status_code == 200
 
 
-def test_login_route_uses_the_real_user_service(isolated_user_repo):
+def test_login_route_uses_the_real_user_service(empty_isolated_user_repo):
     """Only the repository is replaced, so get_user_service and Depends() run for real."""
-    isolated_user_repo.users = ACTIVE_CUSTOMER
-    app.dependency_overrides[get_user_repository] = lambda: isolated_user_repo
+    empty_isolated_user_repo.users = ACTIVE_CUSTOMER
+    app.dependency_overrides[get_user_repository] = lambda: empty_isolated_user_repo
     try:
         with TestClient(app) as client:
             wrong = client.post(
@@ -106,6 +106,6 @@ def test_login_route_uses_the_real_user_service(isolated_user_repo):
     assert right.status_code == 200
     token_response = right.json()
     assert token_response["token_type"] == "bearer"
-    assert isolated_user_repo.get_current_user(token_response["access_token"]).username == (
+    assert empty_isolated_user_repo.get_current_user(token_response["access_token"]).username == (
         "harambe47"
     )
