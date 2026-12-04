@@ -152,9 +152,10 @@ def get_order_repository() -> OrderRepository:
 
 def get_order_service(
     repository: OrderRepository = Depends(get_order_repository),
+    user_service: UserService = Depends(get_user_service),
 ) -> OrderService:
-    """Provide an order service backed by the order repository."""
-    return OrderService(repository=repository)
+    """Provide an order service backed by order and user services."""
+    return OrderService(repository=repository, user_service=user_service)
 
 
 def get_delivery_service(
