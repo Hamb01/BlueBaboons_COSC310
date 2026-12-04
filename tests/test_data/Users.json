@@ -1,0 +1,87 @@
+{ 
+    "c01" : {
+        "id" : "c01",
+        "username" : "UserName1",
+        "name" : "John Doe",
+        "email" : "johndoe@yahoo.com",
+        "password" : "hRIPvGZQInJ/pipj3bjfXiwXqHA/iKvh0bUtOaRf3mQ=",
+        "hash_salt" : "qbi72iy8qti6IGcU0YOp3A==",
+
+
+        "address" : "213-2532 Shoreline Dr",
+        "city" : "Lake Country",
+        "province" : "BC",
+        "postal_code" : "V1V1V6",
+
+        "account_is_active" : true,
+        "reason_for_deactivation" : "",
+        "balance" : 500.25
+    },
+
+    "c02" : {
+        "id" : "c02",
+        "username" : "UserName2",
+        "name" : "Jane Doe",
+        "email" : "janedoe47@gmail.com",
+        "password" : "u5e2htydiOSUbjOGkdOJsfAL0kniyUC3BnuNWnekB7s=",
+        "hash_salt" : "7OAKfGhKVTqWecOn5H7t4Q==",
+
+        "address" : "213-2532 Shoreline Dr",
+        "city" : "Lake Country",
+        "province" : "BC",
+        "postal_code" : "V1V1V6",
+
+        "account_is_active" : true,
+        "reason_for_deactivation" : "",
+        "balance" : 501.25
+    },
+
+    "o01": {
+        "id": "o01",
+        "username": "owner1",
+        "name": "Olivia Owner",
+        "email": "owner1@example.com",
+        "password": "LY5tFPqiL3w7PYZFfuwZtHHQBNaTCPP/Srw11pr8skI=",
+        "hash_salt": "h+Py0Ib8NyiksBDYy2GBLg==",
+        "account_is_active": true,
+        "reason_for_deactivation": "",
+        "managed_restaurants": [
+            "r01"
+        ],
+        "owned_restaurants": [
+            "r01"
+        ]
+    },
+
+    "o02": {
+        "id": "o02",
+        "username": "owner2",
+        "name": "Oscar Owner",
+        "email": "owner2@example.com",
+        "password": "zNpjXPn46AEvl52h6+cGz97NdVCUa6Lmphi2kiXS+oQ=",
+        "hash_salt": "k3d32Klty79URk0HfdAE+w==",
+        "account_is_active": true,
+        "reason_for_deactivation": "",
+        "managed_restaurants": [
+            "r02"
+        ],
+        "owned_restaurants": [
+            "r02"
+        ]
+    },
+
+    "a01": {
+        "id": "a01",
+        "username": "admin1",
+        "name": "Ada Admin",
+        "email": "admin1@example.com",
+        "password": "m53FVcp4n7YFFQHB3NFS4cnMu6Htic6B+/la0DS9c4E=",
+        "hash_salt": "OWftx/WRMOuuCEThkfw0bg==",
+        "account_is_active": true,
+        "reason_for_deactivation": "",
+        "managed_restaurants": [
+            "r01",
+            "r02"
+        ]
+    }
+}

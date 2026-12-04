@@ -17,8 +17,8 @@ from app.repositories.user_repository import UserRepository
 from app.schemas.user_schema import User
 
 ACTIVE_CUSTOMER = {
-    "d02": {
-        "id": "d02",
+    "c02": {
+        "id": "c02",
         "username": "harambe47",
         "name": "Jane Doe",
         "email": "janedoe47@gmail.com",

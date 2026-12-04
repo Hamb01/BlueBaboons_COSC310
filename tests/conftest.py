@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from typing import Generator
 import pytest
@@ -47,6 +48,17 @@ def empty_isolated_data_dir(tmp_path: Path) -> Path:
 
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
+
+    
+    carts_file = data_dir / "Carts.json"
+    orders_file = data_dir / "Orders.json"
+    restaurants_file = data_dir / "Restaurants.json"
+    users_file = data_dir / "Users.json"
+
+    for file in [carts_file, orders_file, restaurants_file, users_file]:
+        with file.open("w", encoding="utf-8") as f:
+            json.dump({}, f)
+    
     return data_dir
 
 @pytest.fixture
@@ -88,7 +100,7 @@ def client(
 def populate_test_data(temp_data_dir: Path):
     """Copy Restaurant Data into Isolated Testing Directory"""
 
-    seed_data_dir = Path(__file__).resolve().parents[1] / "data"
+    seed_data_dir = Path(__file__).resolve().parents[1] / "tests" / "test_data"
     copytree(seed_data_dir, temp_data_dir, dirs_exist_ok=True)
     return temp_data_dir
 
