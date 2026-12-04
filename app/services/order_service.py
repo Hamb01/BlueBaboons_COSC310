@@ -1,10 +1,18 @@
 """Order and order-lifecycle business logic."""
 
+from decimal import Decimal
+from threading import RLock
 from typing import Optional
 
-from app.core.exceptions import CheckoutConflictError, UserNotAuthorizedError
+from app.core.exceptions import (
+    CheckoutConflictError,
+    InvalidRequestError,
+    UserNotAuthorizedError,
+)
+from app.repositories.jsonstore import JsonStore
 from app.repositories.order_repository import OrderRepository
 from app.repositories.restaurant_repository import RestaurantRepository
+from app.repositories.user_repository import UserRepository
 from app.schemas.order_schema import Order, OrderStatus
 from app.schemas.user_schema import (
     Customer,
@@ -13,6 +21,7 @@ from app.schemas.user_schema import (
     SupportStaff,
     User,
 )
+from app.services.user_service import UserService
 
 ORDER_TRANSITIONS = {
     "placed": {"preparing", "cancelled"},
@@ -28,15 +37,25 @@ ORDER_SERVICE_STATUSES = {"preparing", "ready"}
 class OrderService:
     """Order logic and state-transition authorization."""
 
+    _transition_lock = RLock()
+
     def __init__(
         self,
         repository: OrderRepository,
         restaurant_repository: Optional[RestaurantRepository] = None,
+        user_service: Optional[UserService] = None,
     ):
         self.repository = repository
         self.restaurant_repository = restaurant_repository or RestaurantRepository(
             data_dir=repository.data_dir
         )
+        self.user_service = user_service or UserService(
+            UserRepository(repository.data_dir)
+        )
+        self.operation_store = JsonStore(
+            repository.data_dir / "OrderOperations.json"
+        )
+        self.recover_pending_cancellations()
 
     def get_order(self, order_id: str, current_user: User) -> Order:
         """Get an order an authenticated user is allowed to see."""
@@ -77,39 +96,95 @@ class OrderService:
 
     def cancel_order(self, order_id: str, current_user: User) -> Order:
         """Cancel the customer's own order while it is still placed."""
-        if not isinstance(current_user, Customer):
-            raise UserNotAuthorizedError(forbidden_action="cancel an order")
+        with self._transition_lock:
+            self.recover_pending_cancellations()
+            self.repository.orders = self.repository.store.load()
+            if not isinstance(current_user, Customer):
+                raise UserNotAuthorizedError(forbidden_action="cancel an order")
 
-        order_data = self.repository.get_order(order_id)
-        if order_data["customer_id"] != current_user.id:
-            raise UserNotAuthorizedError(
-                forbidden_action="cancel another customer's order"
-            )
-        if order_data.get("status", "placed") != "placed":
-            raise CheckoutConflictError(
-                "Only placed orders can be cancelled.",
-                "The order has already progressed or is terminal.",
-            )
+            order_data = self.repository.get_order(order_id)
+            if order_data["customer_id"] != current_user.id:
+                raise UserNotAuthorizedError(
+                    forbidden_action="cancel another customer's order"
+                )
+            if order_data.get("status", "placed") != "placed":
+                raise CheckoutConflictError(
+                    "Only placed orders can be cancelled.",
+                    "The order has already progressed or is terminal.",
+                )
 
-        # Balance refunds are deferred to the retry-safe persistence work in #165.
-        updated_order = self.repository.update_order_status(order_id, "cancelled")
-        return Order.model_validate(updated_order)
+            refund_amount = Decimal(str(order_data.get("total", 0)))
+            if refund_amount < 0:
+                raise InvalidRequestError("An order refund cannot be negative.")
+
+            transaction_id = f"order-cancellation:{order_id}"
+            operations = self.operation_store.load()
+            operations[order_id] = {
+                "kind": "cancellation",
+                "customer_id": current_user.id,
+                "refund_amount": str(refund_amount),
+                "transaction_id": transaction_id,
+            }
+            self.operation_store.save(operations)
+            self.recover_pending_cancellations()
+
+            self.repository.orders = self.repository.store.load()
+            return Order.model_validate(self.repository.get_order(order_id))
 
     def apply_status_transition(
         self, order_id: str, new_status: OrderStatus, current_user: User
     ) -> Order:
         """Validate, authorize, and persist a valid lifecycle transition."""
-        order_data = self.repository.get_order(order_id)
-        self.authorize_restaurant_access(order_data["restaurant_id"], current_user)
-
-        current_status = order_data.get("status", "placed")
-        if new_status not in ORDER_TRANSITIONS.get(current_status, set()):
-            raise CheckoutConflictError(
-                f"Order cannot transition from {current_status} to {new_status}."
+        with self._transition_lock:
+            self.recover_pending_cancellations()
+            self.repository.orders = self.repository.store.load()
+            order_data = self.repository.get_order(order_id)
+            self.authorize_restaurant_access(
+                order_data["restaurant_id"], current_user
             )
 
-        updated_order = self.repository.update_order_status(order_id, new_status)
-        return Order.model_validate(updated_order)
+            current_status = order_data.get("status", "placed")
+            if new_status not in ORDER_TRANSITIONS.get(current_status, set()):
+                raise CheckoutConflictError(
+                    f"Order cannot transition from {current_status} to {new_status}."
+                )
+
+            updated_order = self.repository.update_order_status(
+                order_id, new_status
+            )
+            return Order.model_validate(updated_order)
+
+    def recover_pending_cancellations(self) -> None:
+        """Complete journaled cancellations and their idempotent balance refunds."""
+        with self._transition_lock:
+            operations = self.operation_store.load()
+            if not operations:
+                return
+
+            for order_id, operation in operations.items():
+                if operation.get("kind") != "cancellation":
+                    raise InvalidRequestError(
+                        f"Unknown order operation for {order_id}."
+                    )
+
+                self.repository.orders = self.repository.store.load()
+                order_data = self.repository.get_order(order_id)
+                order_status = order_data.get("status", "placed")
+                if order_status == "placed":
+                    self.repository.update_order_status(order_id, "cancelled")
+                elif order_status != "cancelled":
+                    raise CheckoutConflictError(
+                        f"Cannot recover cancellation for order {order_id} "
+                        f"from status {order_status}."
+                    )
+
+                self.user_service.refund_customer(
+                    operation["customer_id"],
+                    Decimal(operation["refund_amount"]),
+                    transaction_id=operation["transaction_id"],
+                )
+
+            self.operation_store.save({})
 
     def authorize_order_access(
         self, order_data: dict, current_user: User
