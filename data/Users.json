@@ -10,8 +10,8 @@
         "city": "Lake Country",
         "province": "BC",
         "postal_code": "V1V1V6",
-        "account_is_active": false,
-        "reason_for_deactivation": "kys",
+        "account_is_active": true,
+        "reason_for_deactivation": "",
         "balance": 325.4
     },
     "c02": {
@@ -25,8 +25,8 @@
         "city": "Lake Country",
         "province": "BC",
         "postal_code": "V1V1V6",
-        "account_is_active": false,
-        "reason_for_deactivation": "i dont like her",
+        "account_is_active": true,
+        "reason_for_deactivation": "",
         "balance": 501.25
     },
     "o01": {
