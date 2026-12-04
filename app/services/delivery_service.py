@@ -100,32 +100,34 @@ class DeliveryService:
         self, delivery_id: str, driver_id: str, current_user: User
     ) -> Delivery:
         """Assign a restaurant-authorized SupportStaff member before dispatch."""
-        delivery_data = self._require_delivery(delivery_id)
-        order_data = self.order_service.repository.get_order(
-            delivery_data["order_id"]
-        )
-        self._authorize_operator(order_data, current_user)
-        if delivery_data.get("status") not in {"pending", "assigned"}:
-            raise CheckoutConflictError(
-                "A driver can only be assigned before the delivery is dispatched."
+        with self._transition_lock:
+            self._recover_pending_operations()
+            delivery_data = self._require_delivery(delivery_id)
+            order_data = self.order_service.repository.get_order(
+                delivery_data["order_id"]
             )
+            self._authorize_operator(order_data, current_user)
+            if delivery_data.get("status") not in {"pending", "assigned"}:
+                raise CheckoutConflictError(
+                    "A driver can only be assigned before the delivery is dispatched."
+                )
 
-        driver = self.user_repository.get_user_data_from_id(driver_id)
-        if (
-            not isinstance(driver, SupportStaff)
-            or order_data["restaurant_id"] not in driver.assigned_restaurants
-        ):
-            raise UserNotAuthorizedError(
-                forbidden_action="assign a driver outside the restaurant"
+            driver = self.user_repository.get_user_data_from_id(driver_id)
+            if (
+                not isinstance(driver, SupportStaff)
+                or order_data["restaurant_id"] not in driver.assigned_restaurants
+            ):
+                raise UserNotAuthorizedError(
+                    forbidden_action="assign a driver outside the restaurant"
+                )
+
+            updated_delivery = self.delivery_repository.assign_driver(
+                delivery_id,
+                {"user_id": driver.id, "name": driver.name},
             )
-
-        updated_delivery = self.delivery_repository.assign_driver(
-            delivery_id,
-            {"user_id": driver.id, "name": driver.name},
-        )
-        if updated_delivery is None:
-            raise DeliveryNotFoundError(delivery_id)
-        return Delivery.model_validate(updated_delivery)
+            if updated_delivery is None:
+                raise DeliveryNotFoundError(delivery_id)
+            return Delivery.model_validate(updated_delivery)
 
     def update_status(
         self,
@@ -139,37 +141,41 @@ class DeliveryService:
                 "This is not a delivery-owned order status."
             )
 
-        delivery_data = self._require_delivery(delivery_id)
-        order_data = self.order_service.repository.get_order(
-            delivery_data["order_id"]
-        )
-        self._authorize_operator(order_data, current_user)
-
-        current_delivery_status = delivery_data["status"]
-        if new_status not in DELIVERY_TRANSITIONS.get(current_delivery_status, set()):
-            raise CheckoutConflictError(
-                "Delivery cannot transition from "
-                f"{current_delivery_status} to {new_status}."
+        with self._transition_lock:
+            self._recover_pending_operations()
+            delivery_data = self._require_delivery(delivery_id)
+            order_data = self.order_service.repository.get_order(
+                delivery_data["order_id"]
             )
-        if new_status == "out_for_delivery" and not delivery_data.get(
-            "assigned_driver"
-        ):
-            raise CheckoutConflictError(
-                "A driver must be assigned before dispatch."
-            )
+            self._authorize_operator(order_data, current_user)
 
-        current_order_status = order_data.get("status", "placed")
-        if new_status not in ORDER_TRANSITIONS.get(current_order_status, set()):
-            raise CheckoutConflictError(
-                f"Order cannot transition from {current_order_status} to {new_status}."
-            )
+            current_delivery_status = delivery_data["status"]
+            if new_status not in DELIVERY_TRANSITIONS.get(
+                current_delivery_status, set()
+            ):
+                raise CheckoutConflictError(
+                    "Delivery cannot transition from "
+                    f"{current_delivery_status} to {new_status}."
+                )
+            if new_status == "out_for_delivery" and not delivery_data.get(
+                "assigned_driver"
+            ):
+                raise CheckoutConflictError(
+                    "A driver must be assigned before dispatch."
+                )
 
-        return self._persist_synchronized_transition(
-            delivery_data,
-            current_order_status,
-            new_status,
-            current_user,
-        )
+            current_order_status = order_data.get("status", "placed")
+            if new_status not in ORDER_TRANSITIONS.get(current_order_status, set()):
+                raise CheckoutConflictError(
+                    f"Order cannot transition from {current_order_status} to {new_status}."
+                )
+
+            return self._persist_synchronized_transition(
+                delivery_data,
+                current_order_status,
+                new_status,
+                current_user,
+            )
 
     def transition_delivery_status_for_order(
         self, order_id: str, new_status: OrderStatus, current_user: User
@@ -200,7 +206,6 @@ class DeliveryService:
         current_delivery_status = delivery_data["status"]
 
         with self._transition_lock:
-            self._recover_pending_operations()
             operations = self.operation_store.load()
             operations[delivery_id] = {
                 "order_id": order_id,
