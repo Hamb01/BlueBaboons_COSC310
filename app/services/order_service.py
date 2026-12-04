@@ -1,7 +1,6 @@
 """Order and order-lifecycle business logic."""
 
 from decimal import Decimal
-from threading import RLock
 from typing import Optional
 
 from app.core.exceptions import (
@@ -9,7 +8,7 @@ from app.core.exceptions import (
     InvalidRequestError,
     UserNotAuthorizedError,
 )
-from app.repositories.jsonstore import JsonStore
+from app.repositories.jsonstore import JsonStore, data_lock, serialized
 from app.repositories.order_repository import OrderRepository
 from app.repositories.restaurant_repository import RestaurantRepository
 from app.repositories.user_repository import UserRepository
@@ -37,7 +36,7 @@ ORDER_SERVICE_STATUSES = {"preparing", "ready"}
 class OrderService:
     """Order logic and state-transition authorization."""
 
-    _transition_lock = RLock()
+    _transition_lock = data_lock
 
     def __init__(
         self,
@@ -213,10 +212,13 @@ class OrderService:
             if restaurant_id in current_user.assigned_restaurants:
                 return
         raise UserNotAuthorizedError(forbidden_action="access restaurant orders")
+
+    @serialized
     def update_delivery_address(
         self, order_id: str, delivery_address: str, current_user: User
     ) -> Order:
         """Change the delivery address on the customer's order before dispatch."""
+        self.repository.orders = self.repository.store.load()
         order_data = self.repository.get_order(order_id)
         if (
             not isinstance(current_user, Customer)

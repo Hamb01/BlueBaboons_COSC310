@@ -52,6 +52,9 @@ def test_frontend_management_api_flow(client: TestClient, isolated_data_dir):
 def test_frontend_has_sign_in_and_cart(client: TestClient):
     page = client.get('/ui/').text
     assert '<form id="login-form"' in page
+    assert 'id="sign-up"' in page
+    assert 'id="open-profile"' in page
+    assert '<form id="customer-form"' in page
     assert '<dialog id="cart-dialog"' in page
     assert 'id="open-cart"' in page
 

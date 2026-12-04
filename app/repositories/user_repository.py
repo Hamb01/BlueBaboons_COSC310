@@ -14,7 +14,7 @@ import jwt
 from pydantic import ValidationError
 
 from app.core.config import get_settings
-from app.repositories.jsonstore import JsonStore
+from app.repositories.jsonstore import JsonStore, serialized
 from app.repositories.generate_id_method import next_id_in_store
 from app.core.exceptions import (
     BadDataInPersistenceLayerError,
@@ -352,6 +352,7 @@ class UserRepository:
             "get_user_data_from_id returned the wrong type",
         )
 
+    @serialized
     def deactivate_user(self, user_id: str, reason_for_deactivation: str = ""):
         """
         deactivate_user
@@ -372,6 +373,7 @@ class UserRepository:
             BadDataInPersistenceLayerError -> something went wrong while accessing the data related to the user
         """
 
+        self.users = self.store.load()
         try:
             if user_id in self.users:
                 self.users[user_id]["account_is_active"] = False
@@ -383,6 +385,7 @@ class UserRepository:
 
         self.store.save(self.users)
 
+    @serialized
     def activate_user(self, user_id: str):
         """
         activate_user
@@ -402,6 +405,7 @@ class UserRepository:
             BadDataInPersistenceLayerError -> something went wrong while accessing the data related to the user
         """
 
+        self.users = self.store.load()
         try:
             if user_id in self.users:
                 self.users[user_id]["account_is_active"] = True
@@ -413,6 +417,7 @@ class UserRepository:
 
         self.store.save(self.users)
 
+    @serialized
     def add_new_user(self, new_user: UserCreate) -> User:
         """
         add_new_user
