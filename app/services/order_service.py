@@ -223,6 +223,8 @@ class OrderService:
             or order_data["customer_id"] != current_user.id
         ):
             raise UserNotAuthorizedError
+        if order_data.get("fulfillment_method") == "pickup":
+            raise CheckoutConflictError("Pickup orders do not have a delivery address.")
         if order_data.get("status") != "placed":
             raise CheckoutConflictError(
                 "The delivery address cannot be changed for this order.",

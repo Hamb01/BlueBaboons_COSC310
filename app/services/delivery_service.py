@@ -52,6 +52,8 @@ class DeliveryService:
         """Create a delivery for an authorized operator's ready order."""
         order_data = self.order_service.repository.get_order(order_id)
         self._authorize_operator(order_data, current_user)
+        if order_data.get("fulfillment_method") == "pickup":
+            raise CheckoutConflictError("A delivery cannot be created for a pickup order.")
         if order_data.get("status", "placed") != "ready":
             raise CheckoutConflictError(
                 "A delivery can only be created for a ready order."

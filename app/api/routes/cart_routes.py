@@ -8,7 +8,7 @@ from app.api.deps import (
     get_current_active_customer,
 )
 from app.schemas.cart_schema import (CartItemAdd, CartItemQuantityUpdate, CartResponse)
-from app.schemas.order_schema import Order
+from app.schemas.order_schema import CheckoutRequest, Order
 from app.services.cart_service import CartService
 from app.services.checkout_service import CheckoutService
 
@@ -89,11 +89,12 @@ def add_item_to_cart(
     include_in_schema=False,
 )
 def checkout_cart(
+    payload: CheckoutRequest | None = None,
     customer=Depends(get_current_active_customer),
     service: CheckoutService = Depends(get_checkout_service),
 ) -> Order:
     """Create and charge for an order from the authenticated customer's cart."""
-    return service.checkout(customer.id)
+    return service.checkout(customer.id, payload.fulfillment_method if payload else "delivery")
 
 
 @router.patch(

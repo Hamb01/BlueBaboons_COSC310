@@ -320,3 +320,13 @@ This document records externally assisted content, AI tooling, and design assist
 - All tests written by copilot passed.
 - Tests were carefully read over, ensuring I and the team understood their purpose and that they were actually doing their job.
 - Asked Copilot to explain its though process ensuring no code additions were useless or unnecessary.
+
+## Checkout fulfillment for issue #109
+
+- **Tool / Assistant:** OpenAI Codex
+- **Scope / Assistance:** Implemented delivery and pickup selection in checkout,
+  persisted the selected method and address, and updated the cart and order
+  history. Added coverage for both checkout paths and older delivery orders.
+- **Verification:** All 230 pytest cases passed. Codex exercised delivery and
+  pickup in Chrome and confirmed that both orders showed the correct address
+  after a page reload.

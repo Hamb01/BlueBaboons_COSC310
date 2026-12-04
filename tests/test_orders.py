@@ -57,13 +57,18 @@ def test_needs_a_token(api):
     assert api.get("/customers/me/orders").status_code == 401
 
 
-def test_customer_can_see_their_own_order(api, order_repo, isolated_user_repo):
+def test_customer_can_read_legacy_delivery_order_after_reload(
+    api, order_repo, isolated_user_repo
+):
     created = order_repo.create_order(make_order(customer_id="c01"))
+    app.dependency_overrides[get_order_repository] = lambda: OrderRepository(
+        order_repo.data_dir
+    )
 
     response = api.get(f"/orders/{created['id']}", headers=login(isolated_user_repo, "c01"))
 
     assert response.status_code == 200
-    assert response.json() == created
+    assert response.json() == {**created, "fulfillment_method": "delivery", "pickup_address": None}
 
 
 def test_customer_cannot_see_someone_elses_order(api, order_repo, isolated_user_repo):

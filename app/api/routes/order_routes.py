@@ -9,7 +9,12 @@ from app.api.deps import (
     get_delivery_service,
     get_order_service,
 )
-from app.schemas.order_schema import Order, OrderStatusUpdate, OrderDeliveryAddressUpdate
+from app.schemas.order_schema import (
+    CheckoutRequest,
+    Order,
+    OrderDeliveryAddressUpdate,
+    OrderStatusUpdate,
+)
 from app.services.checkout_service import CheckoutService
 from app.services.delivery_service import DeliveryService
 from app.services.order_service import OrderService
@@ -23,6 +28,8 @@ router = APIRouter(tags=["Orders"])
     response_model=Order,
     summary="Checkout Active Cart",
     description=(
+        "Places an order for delivery to the customer's saved address or for pickup "
+        "at the restaurant. Delivery is the default when the body is omitted. "
         "Validates the customer and active cart, revalidates menu items and prices, "
         "checks and deducts the customer's balance, persists a new order, and "
         "closes/clears the cart only after saving succeeds."
@@ -34,7 +41,7 @@ router = APIRouter(tags=["Orders"])
         status.HTTP_409_CONFLICT: {
             "description": (
                 "Cart is missing/empty, a menu item is unavailable/missing, "
-                "or the customer has insufficient balance"
+                "the customer's delivery address is missing, or the balance is insufficient"
             )
         },
         status.HTTP_500_INTERNAL_SERVER_ERROR: {
@@ -43,11 +50,12 @@ router = APIRouter(tags=["Orders"])
     },
 )
 def checkout_cart(
+    payload: CheckoutRequest | None = None,
     user=Depends(get_current_active_customer),
     service: CheckoutService = Depends(get_checkout_service),
 ) -> Order:
     """Create an order from the authenticated customer's active cart."""
-    return service.checkout(user.id)
+    return service.checkout(user.id, payload.fulfillment_method if payload else "delivery")
 
 
 @router.get(

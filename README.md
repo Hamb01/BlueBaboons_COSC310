@@ -222,9 +222,14 @@ POST /auth/login            form: username=UserName1, password=HardPassword1234
                             -> {"access_token": "<JWT>", "token_type": "bearer"}
 POST /cart/items            {"restaurant_id": "r01", "menu_item_id": "m01", "quantity": 2}
 PATCH /cart/items/m01       {"quantity": 3}
-POST /checkout              -> 201 order with price snapshot; cart is closed
+POST /checkout              {"fulfillment_method": "pickup"}
+                            -> 201 order with price and pickup address; cart is closed
 GET /customers/me/orders    -> the new order
 ```
+
+Use `"delivery"` or omit the checkout body to deliver to the customer's saved
+address. Pickup uses the cart's restaurant address and requires no customer
+delivery address. Order details include the fulfillment method and its address.
 
 Checkout rechecks every item against the current menu: an unavailable or inactive
 item returns 409 and leaves the cart unchanged, and a changed price is used in
