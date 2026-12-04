@@ -3,7 +3,7 @@ from threading import Barrier, RLock, local
 
 import pytest
 
-from app.core.exceptions import CheckoutConflictError
+from app.core.exceptions import CheckoutConflictError, DataPersistenceError
 from app.repositories.order_repository import OrderRepository
 from app.schemas.user_schema import RestaurantAdmin, SupportStaff
 from app.services.delivery_service import DeliveryService
@@ -113,6 +113,45 @@ def test_concurrent_status_updates_validate_under_the_transition_lock(
     )
     assert order_repository.get_order(order["id"])["status"] == "out_for_delivery"
     assert service.operation_store.load() == {}
+
+
+def test_partial_order_write_is_recovered_when_service_restarts(
+    assigned_delivery, monkeypatch
+):
+    order_repository, service, admin, order, delivery, _ = assigned_delivery
+
+    def fail_order_status_write(order_id, status):
+        raise DataPersistenceError("Orders.json", "write")
+
+    monkeypatch.setattr(
+        order_repository,
+        "update_order_status",
+        fail_order_status_write,
+    )
+    with pytest.raises(DataPersistenceError):
+        service.update_status(delivery.id, "out_for_delivery", admin)
+
+    assert service.delivery_repository.get_delivery(delivery.id)["status"] == (
+        "out_for_delivery"
+    )
+    assert order_repository.get_order(order["id"])["status"] == "ready"
+    assert service.operation_store.load()
+
+    restarted_order_repository = OrderRepository(
+        data_dir=order_repository.data_dir
+    )
+    restarted_service = DeliveryService(
+        order_service=OrderService(repository=restarted_order_repository)
+    )
+
+    assert restarted_service.delivery_repository.get_delivery(delivery.id)[
+        "status"
+    ] == "out_for_delivery"
+    assert (
+        restarted_order_repository.get_order(order["id"])["status"]
+        == "out_for_delivery"
+    )
+    assert restarted_service.operation_store.load() == {}
 
 
 def test_driver_assignment_cannot_race_with_dispatch(

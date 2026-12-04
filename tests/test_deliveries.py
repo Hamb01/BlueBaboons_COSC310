@@ -57,6 +57,7 @@ def test_delivery_lifecycle_and_customer_tracking(
     assert created.status_code == 201, created.text
     delivery = created.json()
     assert delivery["status"] == "pending"
+    assert delivery["order_id"] == order["id"]
     assert delivery["delivery_address"] == order["delivery_address"]
 
     operator_details = client.get(
@@ -134,11 +135,15 @@ def test_delivery_lifecycle_and_customer_tracking(
     )
     assert completed.status_code == 200, completed.text
 
-    saved_delivery = DeliveryRepository(data_dir=isolated_data_dir).get_delivery(
-        delivery["id"]
-    )
+    saved_delivery_repository = DeliveryRepository(data_dir=isolated_data_dir)
+    saved_delivery = saved_delivery_repository.get_delivery(delivery["id"])
     saved_order = OrderRepository(data_dir=isolated_data_dir).get_order(order["id"])
     assert saved_delivery["status"] == "delivered"
+    assert saved_delivery["order_id"] == order["id"]
+    assert (
+        saved_delivery_repository.get_delivery_for_order(order["id"])["id"]
+        == delivery["id"]
+    )
     assert saved_order["status"] == "delivered"
 
 
@@ -214,3 +219,30 @@ def test_delivery_creation_requires_auth_and_a_ready_order(
     )
     assert not_ready.status_code == 409
     assert order_repository.get_order(order["id"])["status"] == "placed"
+
+
+def test_invalid_delivery_transition_preserves_order_and_delivery(
+    delivery_api, isolated_data_dir, isolated_user_repo
+):
+    client, order_repository = delivery_api
+    order = order_repository.create_order(make_order())
+    admin_headers = auth_headers(isolated_user_repo, "a01")
+    created = client.post(
+        f"/orders/{order['id']}/delivery",
+        headers=admin_headers,
+    )
+    assert created.status_code == 201, created.text
+    delivery_id = created.json()["id"]
+
+    invalid_transition = client.patch(
+        f"/deliveries/{delivery_id}/status",
+        json={"status": "delivered"},
+        headers=admin_headers,
+    )
+
+    assert invalid_transition.status_code == 409
+    saved_delivery = DeliveryRepository(data_dir=isolated_data_dir).get_delivery(
+        delivery_id
+    )
+    assert saved_delivery["status"] == "pending"
+    assert order_repository.get_order(order["id"])["status"] == "ready"
