@@ -183,7 +183,7 @@ def transition_delivery_order_status(
     service: DeliveryService = Depends(get_delivery_service),
 ) -> Order:
     """Transition an order through a delivery-owned status."""
-    return service.transition_status(order_id, payload.status, user)
+    return service.transition_delivery_status_for_order(order_id, payload.status, user)
 @router.patch(
     "/orders/{order_id}/delivery-address",
     response_model=Order,
