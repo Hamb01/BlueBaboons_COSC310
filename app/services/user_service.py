@@ -270,14 +270,12 @@ class UserService:
             raise InvalidRequestError("Cannot remove user through cusomer endpoint")
         if current_user.id == id_to_deactivate:
             self.repository.deactivate_user(id_to_deactivate, reason_for_deactivation)
-        else:
-            current_user_role = self.repository.verify_user_account(current_user.id)
-            if current_user_role not in (
-                AccountStatusAndRole.ACTIVE_RESTAURANT_ADMIN,
-                AccountStatusAndRole.ACTIVE_DEVELOPER,
-            ):
-                raise UserNotAuthorizedError("deactivate customer")
+        elif self.repository.verify_user_account(current_user.id) in (AccountStatusAndRole.ACTIVE_RESTAURANT_OWNER, 
+                                                                      AccountStatusAndRole.ACTIVE_RESTAURANT_ADMIN, 
+                                                                      AccountStatusAndRole.ACTIVE_DEVELOPER):
             self.repository.deactivate_user(id_to_deactivate, reason_for_deactivation)
+        else:
+            raise UserNotAuthorizedError("deactivate customer")
 
     def require_active(self, user_id: str) -> bool:
         """

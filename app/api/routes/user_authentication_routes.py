@@ -3,46 +3,11 @@
 from fastapi import APIRouter, Depends, status
 from fastapi.security import OAuth2PasswordRequestForm
 
-from app.api.deps import get_current_active_user, get_user_service
-from app.schemas.user_schema import (
-    AuthenticatedUserResponse,
-    Customer,
-    Developer,
-    OAuth2TokenResponse,
-    RestaurantAdmin,
-    RestaurantOwner,
-    SupportStaff,
-    User,
-)
+from app.api.deps import get_user_service
+from app.schemas.user_schema import OAuth2TokenResponse
 from app.services.user_service import UserService
 
 router = APIRouter(tags=["Authentication"])
-
-
-@router.get("/auth/me", response_model=AuthenticatedUserResponse)
-def get_authenticated_user(current_user: User = Depends(get_current_active_user)):
-    """Return the authenticated user's public identity and server-resolved role."""
-    if isinstance(current_user, Customer):
-        role = "customer"
-    elif isinstance(current_user, RestaurantOwner):
-        role = "owner"
-    elif isinstance(current_user, RestaurantAdmin):
-        role = "admin"
-    elif isinstance(current_user, Developer):
-        role = "developer"
-    elif isinstance(current_user, SupportStaff):
-        role = "support"
-    else:
-        raise TypeError(
-            f"Unsupported authenticated user type: {type(current_user).__name__}"
-        )
-
-    return {
-        "id": current_user.id,
-        "username": current_user.username,
-        "name": current_user.name,
-        "role": role,
-    }
 
 
 @router.post("/auth/login", 

@@ -25,7 +25,6 @@
       <nav class="header-actions" aria-label="Account">
         <span id="account" class="account-chip" hidden></span>
         <button id="open-orders" type="button" class="ghost" hidden><i class="ph ph-receipt" aria-hidden="true"></i><span>My orders</span></button>
-        <button id="open-customer-management" type="button" class="ghost" hidden><i class="ph ph-user-minus" aria-hidden="true"></i><span>Manage customers</span></button>
         <button id="sign-in" type="button" class="ghost"><i class="ph ph-sign-in" aria-hidden="true"></i><span>Sign in</span></button>
         <button id="sign-out" type="button" class="ghost" hidden><i class="ph ph-sign-out" aria-hidden="true"></i><span>Sign out</span></button>
         <button id="open-cart" type="button" class="cart-button" aria-label="Cart, 0 items"><i class="ph ph-shopping-bag" aria-hidden="true"></i><span>Cart</span><span id="cart-count" class="count-pill">0</span></button>
@@ -118,29 +117,6 @@
       <label class="checkbox"><input name="isOpen" type="checkbox" checked> Currently open</label>
       <p id="form-error" class="error" role="alert"></p>
       <button id="save-restaurant" type="submit" class="primary wide">Save restaurant</button>
-    </form>
-  </dialog>
-
-  <dialog id="menu-item-editor" class="modal">
-    <form id="menu-item-form">
-      <div class="modal-head"><h2>Add menu item</h2><button id="close-menu-item-editor" type="button" class="icon-button" aria-label="Close"><i class="ph ph-x" aria-hidden="true"></i></button></div>
-      <label class="field"><span>Name</span><input name="name" required maxlength="200"></label>
-      <label class="field"><span>Description</span><input name="description" required maxlength="500"></label>
-      <label class="field"><span>Price</span><input name="price" type="number" min="0" step="0.01" required></label>
-      <label class="checkbox"><input name="availability" type="checkbox" checked> Available to order</label>
-      <p id="menu-item-error" class="error" role="alert"></p>
-      <button id="save-menu-item" type="submit" class="primary wide">Add menu item</button>
-    </form>
-  </dialog>
-
-  <dialog id="customer-deactivation-dialog" class="modal">
-    <form id="customer-deactivation-form">
-      <div class="modal-head"><h2>Deactivate customer</h2><button id="close-customer-deactivation" type="button" class="icon-button" aria-label="Close"><i class="ph ph-x" aria-hidden="true"></i></button></div>
-      <p>Enter the customer account ID to deactivate. The account will no longer be able to sign in.</p>
-      <label class="field"><span>Customer ID</span><input name="customer_id" required autocomplete="off"></label>
-      <label class="field"><span>Reason (optional)</span><input name="reason" maxlength="500"></label>
-      <p id="customer-deactivation-error" class="error" role="alert"></p>
-      <button id="deactivate-customer" type="submit" class="primary wide">Deactivate account</button>
     </form>
   </dialog>
 
