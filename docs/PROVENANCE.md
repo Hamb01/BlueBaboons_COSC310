@@ -298,3 +298,14 @@ This document records externally assisted content, AI tooling, and design assist
 - I also had copilot explain the reasoning of all of it's changes to me, and theser changes matched my understanding of how we should be using swaggerUI (based on their documentation)
 - All tests passed and i also played around with the UI and all of the buttons that itried in the /docs section worked
 
+
+## Added several methods to delivery service 2026-12-03
+- **Tool / Assistant:** Copilot 
+- **Scope / Assistance:**
+- Asked Copilot to write methods to enforce business in delivery service.
+- Copilot wrote methods for creating a delivery, assigning a driver, and updating delivery status. It also added helper methods to aid in authorization, synchronization,a nd recovery.
+
+- **Verificaton**
+- Verified tests passed and that no other systems were broken due to implementation.
+- Ensured features implemented worked as Copilot explain they should.
+- Asked Copilot to explain its code, ensuring I and the team understood what how the code met the requirements.

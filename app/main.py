@@ -36,6 +36,7 @@ from app.core.exceptions import (
     CartRestaurantConflictError,
     CheckoutConflictError,
     DataPersistenceError,
+    DeliveryNotFoundError,
     DomainError,
     EmptyMenuError,
     ExpiredTokenError,
@@ -218,6 +219,7 @@ def handle_application_domain_exceptions(
             EmptyMenuError,
             OrderNotFoundError,
             UserNotFoundError,
+            DeliveryNotFoundError,
         ),
     ):
         exception.status_code = status.HTTP_404_NOT_FOUND
@@ -228,7 +230,7 @@ def handle_application_domain_exceptions(
             CheckoutConflictError,
             InsufficientBalanceError,
             MenuItemUnavailableError,
-            UserNameAlreadyTakenError
+            UserNameAlreadyTakenError,
         ),
     ):
         exception.status_code = status.HTTP_409_CONFLICT
