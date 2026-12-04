@@ -12,17 +12,37 @@ complete content.
 
 import json
 import os
+from functools import wraps
 from pathlib import Path
-from typing import Any
+from threading import RLock
+from typing import Callable, ParamSpec, TypeVar
 
 from app.core.exceptions import DataPersistenceError
 
+data_lock = RLock()
+_Parameters = ParamSpec("_Parameters")
+_Result = TypeVar("_Result")
+
+
+def serialized(operation: Callable[_Parameters, _Result]) -> Callable[_Parameters, _Result]:
+    """Serialize a JSON read-modify-write operation within this process."""
+    @wraps(operation)
+    def locked(*args: _Parameters.args, **kwargs: _Parameters.kwargs) -> _Result:
+        with data_lock:
+            return operation(*args, **kwargs)
+
+    return locked
+
 
 class JsonStore:
+    """Read and atomically replace a file containing a JSON object."""
+
     def __init__(self, path: str | os.PathLike[str]) -> None:
         self.path = Path(path)
 
+    @serialized
     def load(self) -> dict:
+        """Read the current JSON object, creating the file if missing."""
         try:
             with open(self.path, "r", encoding="utf-8") as f:
                 raw = f.read()
@@ -46,7 +66,9 @@ class JsonStore:
             )
         return data
 
+    @serialized
     def save(self, data: dict) -> None:
+        """Replace the file with a complete, flushed copy of the object."""
         tmp_path = self.path.with_name(self.path.name + ".tmp")
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)

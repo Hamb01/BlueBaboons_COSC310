@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 from app.repositories.generate_id_method import make_id_generator
 from app.core.config import get_settings
-from app.repositories.jsonstore import JsonStore
+from app.repositories.jsonstore import JsonStore, serialized
 from app.schemas.cart_schema import Cart
 
 
@@ -31,19 +31,22 @@ class CartRepository:
 
     def get_active_cart(self, customer_id: str) -> Optional[Dict[str, Any]]:
         """Return the customer's active cart, or None if they do not have one."""
+        self.carts = self.store.load()
         for cart in self.carts.values():
             if cart["customer_id"] == customer_id and cart["status"] == "active":
                 return dict(cart)
         return None
 
+    @serialized
     def create_cart(self, customer_id: str) -> Dict[str, Any]:
         """Create, save and return a new empty active cart with the next id (k01, k02, ...)."""
-        cart_id = self._new_id(self.carts.keys())
+        cart_id = self._new_id(self.store.load().keys())
         return self.save_cart(Cart(id=cart_id, customer_id=customer_id).model_dump())
 
+    @serialized
     def save_cart(self, cart: Dict[str, Any]) -> Dict[str, Any]:
         """Save the cart (replacing the stored one with the same id) and return it."""
-        updated = {**self.carts, cart["id"]: dict(cart)}
+        updated = {**self.store.load(), cart["id"]: dict(cart)}
         # save to the file first. if the save fails we never touch self.carts
         self.store.save(updated)
         self.carts = updated

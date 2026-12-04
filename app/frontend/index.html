@@ -24,9 +24,11 @@
       </a>
       <nav class="header-actions" aria-label="Account">
         <span id="account" class="account-chip" hidden></span>
+        <button id="open-profile" type="button" class="ghost" hidden>My profile</button>
         <button id="open-orders" type="button" class="ghost" hidden><i class="ph ph-receipt" aria-hidden="true"></i><span>My orders</span></button>
         <button id="open-customer-management" type="button" class="ghost" hidden><i class="ph ph-user-minus" aria-hidden="true"></i><span>Manage customers</span></button>
         <button id="sign-in" type="button" class="ghost"><i class="ph ph-sign-in" aria-hidden="true"></i><span>Sign in</span></button>
+        <button id="sign-up" type="button" class="ghost">Create account</button>
         <button id="sign-out" type="button" class="ghost" hidden><i class="ph ph-sign-out" aria-hidden="true"></i><span>Sign out</span></button>
         <button id="open-cart" type="button" class="cart-button" aria-label="Cart, 0 items"><i class="ph ph-shopping-bag" aria-hidden="true"></i><span>Cart</span><span id="cart-count" class="count-pill">0</span></button>
         <a class="docs-link" href="/docs" target="_blank" rel="noopener">API docs<i class="ph ph-arrow-up-right" aria-hidden="true"></i></a>
@@ -149,6 +151,7 @@
       <div class="modal-head"><h2>Sign in</h2><button id="close-login" type="button" class="icon-button" aria-label="Close"><i class="ph ph-x" aria-hidden="true"></i></button></div>
       <label class="field"><span>Username</span><input name="username" required autocomplete="username"></label>
       <label class="field"><span>Password</span><input name="password" type="password" required autocomplete="current-password"></label>
+      <p id="login-status" class="form-status" role="status"></p>
       <p id="login-error" class="error" role="alert"></p>
       <button id="submit-login" type="submit" class="primary wide">Sign in</button>
       <div class="demo-accounts">
@@ -159,6 +162,27 @@
           <button type="button" class="chip" data-username="admin1" data-password="admin1pass">Admin</button>
         </div>
       </div>
+    </form>
+  </dialog>
+
+  <dialog id="customer-dialog" class="modal" aria-labelledby="customer-title">
+    <form id="customer-form">
+      <div class="modal-head"><h2 id="customer-title">Create account</h2><button id="close-customer" type="button" class="icon-button" aria-label="Close"><i class="ph ph-x" aria-hidden="true"></i></button></div>
+      <p id="customer-error" class="error" role="alert"></p>
+      <fieldset id="customer-fields" class="customer-fields">
+        <label class="field"><span>Username</span><input name="username" required autocomplete="username"></label>
+        <label class="field"><span>Full name</span><input name="name" required autocomplete="name"></label>
+        <label class="field"><span>Email</span><input name="email" type="email" required autocomplete="email"></label>
+        <label id="customer-password" class="field"><span>Password</span><input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+        <label class="field"><span>Street address</span><input name="address" required autocomplete="street-address"></label>
+        <div class="field-row">
+          <label class="field"><span>City</span><input name="city" required autocomplete="address-level2"></label>
+          <label class="field"><span>Province</span><input name="province" required autocomplete="address-level1"></label>
+        </div>
+        <label class="field"><span>Postal code</span><input name="postal_code" required autocomplete="postal-code"></label>
+      </fieldset>
+      <button id="save-customer" type="submit" class="primary wide">Create account</button>
+      <button id="deactivate-customer" type="button" class="ghost" hidden>Deactivate account</button>
     </form>
   </dialog>
 
@@ -184,7 +208,14 @@
   </dialog>
 
   <dialog id="orders-dialog" class="drawer" aria-labelledby="orders-title">
-    <div class="drawer-head"><h2 id="orders-title">My orders</h2><button id="close-orders" type="button" class="icon-button" aria-label="Close orders"><i class="ph ph-x" aria-hidden="true"></i></button></div>
+    <div class="drawer-head">
+      <h2 id="orders-title">My orders</h2>
+      <div class="drawer-head-actions">
+        <button id="refresh-orders" type="button" class="ghost small">Refresh</button>
+        <button id="close-orders" type="button" class="icon-button" aria-label="Close orders"><i class="ph ph-x" aria-hidden="true"></i></button>
+      </div>
+    </div>
+    <p id="orders-feedback" class="form-status" role="status"></p>
     <div id="orders-list" class="orders-list" aria-live="polite"></div>
   </dialog>
 </body>

@@ -68,7 +68,14 @@ def test_customer_can_read_legacy_delivery_order_after_reload(
     response = api.get(f"/orders/{created['id']}", headers=login(isolated_user_repo, "c01"))
 
     assert response.status_code == 200
-    assert response.json() == {**created, "fulfillment_method": "delivery", "pickup_address": None}
+    assert response.json() == {
+        **created,
+        "fulfillment_method": "delivery",
+        "pickup_address": None,
+        "restaurant_name": None,
+        "checkout_delivery_address": None,
+        "checkout_delivery_address_details": None,
+    }
 
 
 def test_customer_cannot_see_someone_elses_order(api, order_repo, isolated_user_repo):
