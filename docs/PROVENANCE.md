@@ -330,3 +330,14 @@ This document records externally assisted content, AI tooling, and design assist
 - **Verification:** All 230 pytest cases passed. Codex exercised delivery and
   pickup in Chrome and confirmed that both orders showed the correct address
   after a page reload.
+
+## Adding Admin and Owner functionality 2026-12-03
+- **Tool / Assistant:** Copilot 
+- **Scope / Assistance:**
+- I had Copilot modify the frontend so that you can use owner and admin facing endpoints via the frontend
+
+- **Verificaton**
+- All tests written by copilot passed.
+- Tests were carefully read over, ensuring I and the team understood their purpose and that they were actually doing their job.
+- Asked Copilot to explain its though process ensuring no code additions were useless or unnecessary.
+- In addition, i spend a good 5 minutes playing around in the frontend and all the features i tested function as expected
