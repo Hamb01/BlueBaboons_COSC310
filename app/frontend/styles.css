@@ -203,6 +203,7 @@ dialog::backdrop { background: rgb(8 20 31 / .55); backdrop-filter: blur(2px); }
 .drawer { margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; width: min(440px, 100%); border-radius: var(--r-card) 0 0 var(--r-card); border-right: 0; display: none; flex-direction: column; }
 .drawer[open] { display: flex; animation: slide-in .3s var(--ease); }
 .drawer-head { padding: 20px 20px 8px 24px; }
+.drawer-head-actions { display: flex; align-items: center; gap: 8px; }
 .cart-restaurant { padding: 0 24px; color: var(--muted); font-size: 15px; }
 .cart-items, .orders-list { flex: 1; overflow-y: auto; padding: 12px 24px; display: grid; align-content: start; gap: 10px; }
 #cart-error { padding: 0 24px; }
@@ -226,6 +227,10 @@ dialog::backdrop { background: rgb(8 20 31 / .55); backdrop-filter: blur(2px); }
 .order-card ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 15px; }
 .order-card .order-meta { color: var(--muted); font-size: 14px; }
 .order-address { margin: 0; overflow-wrap: anywhere; }
+.order-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 0; padding: 0; border: 0; min-width: 0; }
+.order-actions .danger { color: var(--danger); }
+.order-progress { margin: 0; font-size: 14px; font-weight: 600; }
+#orders-feedback { margin: 0; padding: 0 24px; font-size: 14px; }
 .order-address-form { display: grid; gap: 8px; }
 .order-address-field { display: grid; gap: 6px; color: var(--muted); font-size: 14px; font-weight: 600; }
 .order-address-actions { display: flex; flex-wrap: wrap; gap: 8px; }
