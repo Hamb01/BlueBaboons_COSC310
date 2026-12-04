@@ -5,6 +5,8 @@ from app.api.deps import get_current_user, get_order_repository
 from app.main import app
 from app.repositories.order_repository import OrderRepository
 from app.schemas.user_schema import RestaurantAdmin, SupportStaff
+from app.services.delivery_service import DeliveryService
+from app.services.order_service import OrderService
 
 
 def make_order(
@@ -201,14 +203,44 @@ def test_restaurant_and_delivery_statuses_persist_and_terminal_orders_reject_upd
     headers = login(isolated_user_repo, "a01")
     order_id = created["id"]
 
-    transitions = [
-        (f"/orders/{order_id}/status", "preparing"),
-        (f"/orders/{order_id}/status", "ready"),
-        (f"/delivery/orders/{order_id}/status", "out_for_delivery"),
-        (f"/delivery/orders/{order_id}/status", "delivered"),
-    ]
-    for path, new_status in transitions:
-        response = api.patch(path, json={"status": new_status}, headers=headers)
+    for new_status in ("preparing", "ready"):
+        response = api.patch(
+            f"/orders/{order_id}/status",
+            json={"status": new_status},
+            headers=headers,
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["status"] == new_status
+
+    staff = SupportStaff(
+        id="s01",
+        username="delivery-staff",
+        name="Delivery Staff",
+        email="staff@example.com",
+        password="hashed",
+        hash_salt="salt",
+        account_is_active=True,
+        assigned_restaurants=["r01"],
+    )
+    isolated_user_repo.users[staff.id] = staff.model_dump()
+    isolated_user_repo.store.save(isolated_user_repo.users)
+    service = DeliveryService(
+        order_service=OrderService(repository=order_repo),
+        user_repository=isolated_user_repo,
+    )
+    delivery = service.create_delivery(
+        order_id, isolated_user_repo.get_user_data_from_id("a01")
+    )
+    service.assign_driver(
+        delivery.id, staff.id, isolated_user_repo.get_user_data_from_id("a01")
+    )
+
+    for new_status in ("out_for_delivery", "delivered"):
+        response = api.patch(
+            f"/delivery/orders/{order_id}/status",
+            json={"status": new_status},
+            headers=headers,
+        )
         assert response.status_code == 200, response.text
         assert response.json()["status"] == new_status
 
