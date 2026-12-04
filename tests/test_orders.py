@@ -321,13 +321,6 @@ def test_customer_can_cancel_own_placed_order_once(
     assert readable_order.json()["id"] == created["id"]
     assert readable_order.json()["delivery_address"] == created["delivery_address"]
 
-    retry = api.post(f"/orders/{created['id']}/cancel", headers=headers)
-    assert retry.status_code == 409
-    assert isolated_user_repo.get_user_data_from_id("c01").balance == pytest.approx(
-        refunded_balance
-    )
-    assert order_repo.get_order(created["id"])["status"] == "cancelled"
-
     progressed_order = order_repo.create_order(make_order())
     api.patch(
         f"/orders/{progressed_order['id']}/status",
@@ -343,6 +336,29 @@ def test_customer_can_cancel_own_placed_order_once(
         refunded_balance
     )
     assert order_repo.get_order(progressed_order["id"])["status"] == "preparing"
+
+
+def test_retrying_cancellation_does_not_refund_twice(
+    api, order_repo, isolated_user_repo
+):
+    created = order_repo.create_order(make_order())
+    headers = login(isolated_user_repo, "c01")
+    starting_balance = isolated_user_repo.get_user_data_from_id("c01").balance
+
+    first_response = api.post(f"/orders/{created['id']}/cancel", headers=headers)
+    assert first_response.status_code == 200
+    refunded_balance = starting_balance + created["total"]
+    assert isolated_user_repo.get_user_data_from_id("c01").balance == pytest.approx(
+        refunded_balance
+    )
+
+    retry = api.post(f"/orders/{created['id']}/cancel", headers=headers)
+
+    assert retry.status_code == 409
+    assert isolated_user_repo.get_user_data_from_id("c01").balance == pytest.approx(
+        refunded_balance
+    )
+    assert order_repo.get_order(created["id"])["status"] == "cancelled"
 
 
 def test_pending_cancellation_recovers_after_journal_clear_failure(
