@@ -1,7 +1,7 @@
 """Schemas for all types of users"""
 
 from enum import Enum
-from typing import Dict, List, Any, Optional, Annotated
+from typing import Dict, List, Any, Optional, Annotated, Literal
 from pydantic import BaseModel, Field, StringConstraints, field_validator, ConfigDict, EmailStr
 from app.schemas.cart_schema import Cart
 
@@ -86,6 +86,15 @@ class OAuth2TokenResponse(BaseModel):
 
     access_token: str
     token_type: str = "bearer"
+
+
+class AuthenticatedUserResponse(BaseModel):
+    """Public identity and role for the authenticated user."""
+
+    id: str
+    username: str
+    name: str
+    role: Literal["customer", "owner", "admin", "developer", "support"]
 
 
 class UserResponse(BaseModel):

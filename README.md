@@ -128,12 +128,17 @@ C:\Users\tubul\BlueBaboons_COSC310\.venv\Scripts\python.exe -m uvicorn app.main:
 7. Select **Sign in** and use a demo customer account.
 8. Select **Add to cart** on a menu item, then open the cart to view items and
    the backend-calculated total.
+9. Sign in as **Admin** to manage any restaurant's menu. Select a restaurant to
+   add menu items or delete existing ones.
+10. Select **Manage customers**, enter a customer ID, and confirm to deactivate
+    that account. Only admins and developers can deactivate other customers.
 
 The interface displays loading, empty, unavailable-item, and error states.
 Saving refreshes the list and opens the saved restaurant. Restaurant data is
 fetched from the REST API rather than hard-coded in frontend files.
 Checkout and order history are available through the API
-(`/docs`); the frontend covers browsing, restaurant management, sign-in, and the cart.
+(`/docs`); the frontend covers browsing, restaurant and menu management,
+customer deactivation, sign-in, and the cart.
 
 ## REST API
 
