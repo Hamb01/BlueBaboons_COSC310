@@ -357,12 +357,16 @@ async function openOrders() {
     for (const order of orders) {
       const card = element('article', undefined, 'order-card');
       const head = element('header');
-      head.append(element('span', restaurantsById.get(order.restaurant_id)?.name || order.restaurant_id), element('span', money(order.total)));
+      const restaurantName = order.restaurant_name || restaurantsById.get(order.restaurant_id)?.name || order.restaurant_id;
+      head.append(element('span', restaurantName), element('span', money(order.total)));
       const items = element('ul');
       for (const item of order.items) items.append(element('li', `${item.quantity} x ${item.name} at ${money(item.unit_price)}`));
       const placed = new Date(order.created_at);
       const when = Number.isNaN(placed.getTime()) ? '' : placed.toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'});
-      card.append(head, items, element('span', `Order ${order.id}${when ? `, ${when}` : ''}`, 'order-meta'));
+      const status = String(order.status).replaceAll('_', ' ');
+      card.append(head, items, element('p', `Status: ${status}`));
+      if (order.delivery_address) card.append(element('p', `Delivery address: ${order.delivery_address}`));
+      card.append(element('span', `Order ${order.id}${when ? `, ${when}` : ''}`, 'order-meta'));
       list.append(card);
     }
   } catch (error) {

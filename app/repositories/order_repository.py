@@ -28,6 +28,15 @@ class OrderRepository:
         """Get all orders for a customer."""
         return [order for order in self.orders.values() if order["customer_id"] == customer_id]
 
+    def find_order_for_cart(self, customer_id: str, cart_id: str) -> dict[str, Any] | None:
+        """Find a persisted order whose cart may still need to be closed."""
+        self.orders = self.store.load()
+        return next(
+            (order for order in self.orders.values()
+             if order["customer_id"] == customer_id and order.get("source_cart_id") == cart_id),
+            None,
+        )
+
     def create_order(self, order_data: Dict[str, Any]) -> Dict[str, Any]:
         """Save a new order."""
         order = {**order_data, "id": self._new_id(self.orders.keys())}

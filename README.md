@@ -226,7 +226,15 @@ GET /customers/me/orders    -> the new order
 Checkout rechecks every item against the current menu: an unavailable or inactive
 item returns 409 and leaves the cart unchanged, and a changed price is used in
 the order. The order stores each item's name and price at checkout, so later menu
-changes do not alter it. The order is saved before the cart is closed.
+changes do not alter it. New orders also store the restaurant name and the
+delivery address. Order history uses the restaurant ID or current name as a
+fallback for records created before restaurant names were captured.
+
+The order is saved before the cart is closed. If the cart write fails, retry
+checkout with the same active cart to recover the saved order without another
+charge. Checkout requests are serialized within a single API process. Balance,
+order, and cart writes span separate JSON files, so a process crash between the
+balance and order writes or a failed balance refund can require manual recovery.
 
 ## Architecture and persistence
 

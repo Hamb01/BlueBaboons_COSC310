@@ -9,6 +9,7 @@ import pytest
 from app.api.deps import get_current_user, get_order_repository
 from app.main import app
 from app.repositories.order_repository import OrderRepository
+from app.schemas.order_schema import Order
 
 
 @pytest.fixture
@@ -51,4 +52,5 @@ def test_customer_can_order_from_a_menu(api, isolated_data_dir, isolated_user_re
 
     # 5. The order can be fetched back, and it was saved to disk
     assert api.get(f"/orders/{order['id']}", headers=auth).json() == order
-    assert OrderRepository(data_dir=isolated_data_dir).get_order(order["id"]) == order
+    stored_order = OrderRepository(data_dir=isolated_data_dir).get_order(order["id"])
+    assert Order.model_validate(stored_order).model_dump(exclude_none=True) == order

@@ -20,6 +20,7 @@ class Order(BaseModel):
     id: str = Field(..., description="Order id, e.g. o01")
     customer_id: str
     restaurant_id: str
+    restaurant_name: str | None = Field(None, description="Restaurant name captured at checkout")
     status: Literal["placed"] = "placed"
     delivery_address: str
     items: list[OrderItem]

@@ -68,6 +68,7 @@ def add_item_to_cart(
 @router.post(
     "/cart/checkout",
     response_model=Order,
+    response_model_exclude_none=True,
     status_code=status.HTTP_200_OK,
     summary="Checkout Active Cart",
     responses={
@@ -85,6 +86,7 @@ def add_item_to_cart(
 @router.post(
     "/orders/checkout",
     response_model=Order,
+    response_model_exclude_none=True,
     status_code=status.HTTP_200_OK,
     include_in_schema=False,
 )

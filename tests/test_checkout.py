@@ -15,8 +15,10 @@ from app.api.deps import (
     get_user_repository,
     get_user_service,
 )
+from app.core.exceptions import DataPersistenceError
 from app.main import app
 from app.repositories.order_repository import OrderRepository
+from app.schemas.order_schema import Order
 from app.schemas.cart_schema import CartItemAdd
 from app.schemas.user_schema import RestaurantAdmin
 from app.services.cart_service import CartService
@@ -61,12 +63,14 @@ def isolated_checkout_service(
     isolated_cart_service,
     isolated_menu_service,
     isolated_order_repo,
+    isolated_restaurant_service,
 ) -> CheckoutService:
     return CheckoutService(
         user_service=isolated_user_service,
         cart_service=isolated_cart_service,
         menu_service=isolated_menu_service,
         order_repository=isolated_order_repo,
+        restaurant_service=isolated_restaurant_service,
     )
 
 
@@ -157,7 +161,8 @@ def test_full_checkout_flow_creates_order_and_closes_cart(
     order_response = checkout_client.get("/orders/o01", headers=headers)
     assert order_response.status_code == 200
     assert order_response.json() == order
-    assert isolated_order_repo.get_order(order["id"]) == order
+    stored_order = isolated_order_repo.get_order(order["id"])
+    assert Order.model_validate(stored_order).model_dump(exclude_none=True) == order
     assert isolated_cart_repo.get_active_cart("c01") is None
 
 
@@ -208,7 +213,8 @@ def test_checkout_rejects_mixed_restaurants_and_orders_first_cart(
     assert checkout_client.get(
         f"/orders/{order['id']}", headers=headers
     ).json() == order
-    assert isolated_order_repo.get_order(order["id"]) == order
+    stored_order = isolated_order_repo.get_order(order["id"])
+    assert Order.model_validate(stored_order).model_dump(exclude_none=True) == order
     assert isolated_cart_repo.get_active_cart("c01") is None
 
 
@@ -384,3 +390,50 @@ def test_checkout_order_save_failure_returns_500_and_leaves_cart_intact(
     assert isolated_cart_repo.get_active_cart("c01") == cart_before
     assert getattr(isolated_order_repo, "orders", {}) == {}
     assert isolated_user_repo.get_user_data_from_id("c01").balance == starting_balance
+
+def test_checkout_retry_recovers_saved_order_and_preserves_snapshot(
+    checkout_client, monkeypatch, isolated_cart_service, isolated_cart_repo,
+    isolated_order_repo, isolated_restaurant_repo, isolated_user_repo,
+):
+    """A failed cart write leaves an existing order recoverable without charging twice."""
+    headers = auth_headers(isolated_user_repo, "c01")
+    starting_balance = isolated_user_repo.get_user_data_from_id("c01").balance
+    customer = isolated_user_repo.get_user_data_from_id("c01")
+    original_address = customer.address
+    restaurant = isolated_restaurant_repo.restaurants["r01"]
+    original_name = restaurant["name"]
+    isolated_cart_service.add_item(
+        "c01", CartItemAdd(restaurant_id="r01", menu_item_id="m01", quantity=1)
+    )
+    cart_before = isolated_cart_repo.get_active_cart("c01")
+    with monkeypatch.context() as failure:
+        def fail_cart_write(_data):
+            raise DataPersistenceError("Carts.json", "write")
+
+        failure.setattr(isolated_cart_repo.store, "save", fail_cart_write)
+        response = checkout_client.post("/checkout", headers=headers)
+
+    assert response.status_code == 500
+    assert isolated_cart_repo.get_active_cart("c01") == cart_before
+    saved_order, = isolated_order_repo.list_orders_for_customer("c01")
+
+    restaurant["name"] = "Renamed restaurant"
+    restaurant["isOpen"] = False
+    isolated_restaurant_repo.save_to_file()
+    update = checkout_client.patch(
+        "/customers/me", headers=headers,
+        json={"address": "New address", "city": customer.city,
+              "province": customer.province, "postal_code": customer.postal_code},
+    )
+    assert update.status_code == 200
+
+    retry = checkout_client.post("/checkout", headers=headers)
+    assert retry.status_code == 201
+    assert retry.json()["id"] == saved_order["id"]
+    assert retry.json()["restaurant_name"] == original_name
+    assert retry.json()["delivery_address"] == original_address
+    assert isolated_cart_repo.get_active_cart("c01") is None
+    assert len(isolated_order_repo.list_orders_for_customer("c01")) == 1
+    assert isolated_user_repo.get_user_data_from_id("c01").balance == pytest.approx(
+        starting_balance - saved_order["total"]
+    )

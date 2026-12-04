@@ -2,6 +2,7 @@
 
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
+from threading import Lock
 from typing import Any, Protocol
 
 from app.core.exceptions import (
@@ -9,13 +10,21 @@ from app.core.exceptions import (
     CheckoutConflictError,
     DataPersistenceError,
     DomainError,
+    RestaurantNotFoundError,
 )
 from app.schemas.cart_schema import Cart
 from app.schemas.order_schema import Order
+from app.services.restaurant_service import RestaurantService
+
+
+checkout_lock = Lock()
 
 
 class OrderRepositoryCheckoutInterface(Protocol):
     """Persistence contract needed by CheckoutService."""
+
+    def find_order_for_cart(self, customer_id: str, cart_id: str) -> dict[str, Any] | None:
+        """Find an order already saved for this cart."""
 
     def create_order(self, order_data: dict[str, Any]) -> dict[str, Any]:
         """Persist a newly created order and return the saved record."""
@@ -35,15 +44,21 @@ class CheckoutService:
         cart_service: Any,
         menu_service: Any,
         order_repository: OrderRepositoryCheckoutInterface,
+        restaurant_service: RestaurantService,
     ):
         self.user_service = user_service
         self.cart_service = cart_service
         self.menu_service = menu_service
         self.order_repository = order_repository
+        self.restaurant_service = restaurant_service
 
     def checkout(self, customer_id: str) -> Order:
+        """Serialize checkouts within the API process."""
+        with checkout_lock:
+            return self._checkout(customer_id)
+
+    def _checkout(self, customer_id: str) -> Order:
         """Validate customer, cart, and menu items, save order, then close cart."""
-        #Verify customer exists and is active (403 if deactivated)
         customer = self.require_active_customer(customer_id)
 
         #Retrieve active cart and ensure it exists and is not empty (409)
@@ -54,13 +69,28 @@ class CheckoutService:
                 details=f"No active cart found for customer {customer_id}.",
             )
         cart = Cart.model_validate(raw_cart)
+        persisted = self.order_repository.find_order_for_cart(customer_id, cart.id)
+        if persisted is not None:
+            order = Order.model_validate(persisted)
+            self._close_cart(cart)
+            return order
+
         if not cart.items:
             raise CheckoutConflictError(
                 "Cannot check out an empty cart.",
                 details="Add at least one available menu item before checking out.",
             )
 
-        #Revalidate every cart item against live menu data & recalculate totals (409 on conflict)
+        if cart.restaurant_id is None or any(line.restaurant_id != cart.restaurant_id for line in cart.items):
+            raise CheckoutConflictError("The cart must contain items from a single restaurant.")
+        try:
+            restaurant = self.restaurant_service.get_restaurant_details(cart.restaurant_id)
+        except RestaurantNotFoundError as exc:
+            raise CheckoutConflictError("The restaurant no longer exists.") from exc
+        if not restaurant.isOpen:
+            raise CheckoutConflictError("The restaurant is closed.")
+
+        # Revalidate every item and calculate totals from the current menu.
         order_items: list[dict[str, Any]] = []
         subtotal_dec = Decimal("0.00")
 
@@ -103,6 +133,8 @@ class CheckoutService:
         order_payload: dict[str, Any] = {
             "customer_id": customer_id,
             "restaurant_id": cart.restaurant_id,
+            "restaurant_name": restaurant.name,
+            "source_cart_id": cart.id,
             "status": "placed",
             "delivery_address": delivery_address,
             "items": order_items,
@@ -125,16 +157,12 @@ class CheckoutService:
 
         order = Order.model_validate(saved_order)
 
-        #Only after the order is saved, close/clear the active cart
-        checked_out_cart = Cart.model_validate(
-            {
-                **cart.model_dump(),
-                "status": "checked_out",
-            }
-        )
-        self.cart_service.repository.save_cart(checked_out_cart.model_dump())
-
+        self._close_cart(cart)
         return order
+
+    def _close_cart(self, cart: Cart) -> None:
+        """Mark the cart checked out after its order has been persisted."""
+        self.cart_service.repository.save_cart({**cart.model_dump(), "status": "checked_out"})
 
     def require_active_customer(self, customer_id: str) -> Any:
         if hasattr(self.user_service, "require_active"):

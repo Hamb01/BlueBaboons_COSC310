@@ -18,11 +18,13 @@ router = APIRouter(tags=["Orders"])
     "/checkout",
     status_code=status.HTTP_201_CREATED,
     response_model=Order,
+    response_model_exclude_none=True,
     summary="Checkout Active Cart",
     description=(
         "Validates the customer and active cart, revalidates menu items and prices, "
         "checks and deducts the customer's balance, persists a new order, and "
-        "closes/clears the cart only after saving succeeds."
+        "closes the cart after saving succeeds. If cart closure fails, retrying "
+        "with the same active cart completes checkout for the saved order."
     ),
     responses={
         status.HTTP_201_CREATED: {"description": "Order created from active cart"},
@@ -30,12 +32,12 @@ router = APIRouter(tags=["Orders"])
         status.HTTP_403_FORBIDDEN: {"description": "Account is deactivated or forbidden"},
         status.HTTP_409_CONFLICT: {
             "description": (
-                "Cart is missing/empty, a menu item is unavailable/missing, "
+                "Cart is missing/empty, the restaurant or a menu item is unavailable, "
                 "or the customer has insufficient balance"
             )
         },
         status.HTTP_500_INTERNAL_SERVER_ERROR: {
-            "description": "Failed to persist order; cart remains unchanged"
+            "description": "Could not save the order or close the cart"
         },
     },
 )
@@ -50,6 +52,7 @@ def checkout_cart(
 @router.get(
     "/customers/me/orders",
     response_model=list[Order],
+    response_model_exclude_none=True,
     status_code=status.HTTP_200_OK,
     summary="List My Orders",
     description="Returns a list of all orders that the current user has ever placed",
@@ -66,6 +69,7 @@ def list_my_orders(
 @router.get(
     "/orders/{order_id}",
     response_model=Order,
+    response_model_exclude_none=True,
     status_code=status.HTTP_200_OK,
     summary="Get Order",
     description="Returns a specific order (keyed by unique order ID)",

@@ -315,6 +315,7 @@ class UserService:
         self._change_customer_balance(customer_id, amount)
 
     def _change_customer_balance(self, customer_id: str, change: Decimal) -> None:
+        self.repository.users = self.repository.store.load()
         customer = self.repository.get_user_data_from_id(customer_id)
         if not isinstance(customer, Customer):
             raise InvalidRequestError("Only customers have a balance.")

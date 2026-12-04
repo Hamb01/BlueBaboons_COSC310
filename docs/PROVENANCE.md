@@ -271,3 +271,10 @@ This document records externally assisted content, AI tooling, and design assist
 - Asked both AIs to explain what their code did, ensuring I understood it before writing it into the project.
 - Ensured tests fulfill all requirements and that any new tests were helpful and functional.
 - Verified all tests passed.
+
+## M3 checkout recovery and order history
+
+- **Tool / Assistant** OpenAI Codex
+- **Scope** Checkout retry sequencing, restaurant name snapshot, order history
+  display, regression tests, and documentation.
+- **Verification** See the pull request for validation results.
