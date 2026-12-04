@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+FulfillmentMethod = Literal["delivery", "pickup"]
+
 OrderStatus = Literal[
     "placed",
     "preparing",
@@ -23,6 +25,14 @@ class OrderItem(BaseModel):
     quantity: int = Field(..., ge=1)
 
 
+class CheckoutRequest(BaseModel):
+    """Optional fulfillment selection for an active cart."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    fulfillment_method: FulfillmentMethod = "delivery"
+
+
 class Order(BaseModel):
     """A placed order."""
 
@@ -30,7 +40,9 @@ class Order(BaseModel):
     customer_id: str
     restaurant_id: str
     status: OrderStatus = "placed"
-    delivery_address: str
+    fulfillment_method: FulfillmentMethod = "delivery"
+    delivery_address: str | None = None
+    pickup_address: str | None = None
     items: list[OrderItem]
     subtotal: float = Field(..., ge=0)
     total: float = Field(..., ge=0)

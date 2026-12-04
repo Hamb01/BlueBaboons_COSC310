@@ -288,6 +288,8 @@ function renderCart(cart) {
   }
   const total = $('#cart-total');
   total.replaceChildren(element('span', 'Total'), element('span', money(cart.total)));
+  $('#checkout-fulfillment-field').hidden = cart.items.length === 0;
+  if (cart.items.length === 0) $('#checkout-fulfillment').value = 'delivery';
   $('#checkout').disabled = cart.items.length === 0;
   $('#clear-cart').disabled = cart.items.length === 0;
   $('.drawer-foot').hidden = false;
@@ -327,25 +329,33 @@ $('#clear-cart').addEventListener('click', () => cartAction('/cart', {method: 'D
 
 $('#checkout').addEventListener('click', async () => {
   const checkout = $('#checkout');
+  const fulfillment = $('#checkout-fulfillment');
   checkout.disabled = true;
+  fulfillment.disabled = true;
   $('#cart-error').textContent = '';
   try {
-    const order = await authRequest('/checkout', {method: 'POST'});
+    const order = await authRequest('/checkout', jsonBody('POST', {fulfillment_method: fulfillment.value}));
+    const destination = order.fulfillment_method === 'pickup'
+      ? `Pick up at ${order.pickup_address}.`
+      : `Delivery to ${order.delivery_address}.`;
     const done = element('div', undefined, 'success');
     const view = button('View my orders', 'primary', 'receipt');
     view.addEventListener('click', () => { cartDialog.close(); openOrders(); });
     const check = icon('check-circle');
     check.className = 'ph-fill ph-check-circle';
     done.append(check, element('h3', 'Order placed'),
-      element('p', `Order ${order.id}, ${money(order.total)}. It will go to ${order.delivery_address}.`), view);
+      element('p', `Order ${order.id}, ${money(order.total)}. ${destination}`), view);
     $('#cart-items').replaceChildren(done);
     $('#cart-restaurant').textContent = '';
     $('.drawer-foot').hidden = true;
+    fulfillment.value = 'delivery';
     setCartCount(0);
     showMessage('Order placed.');
   } catch (error) {
     $('#cart-error').textContent = error.message;
     checkout.disabled = false;
+  } finally {
+    fulfillment.disabled = false;
   }
 });
 
@@ -366,7 +376,11 @@ function renderOrderCard(order) {
     ? ''
     : placed.toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'});
   const address = element('p', undefined, 'order-address');
-  address.append(element('strong', 'Delivery address: '), document.createTextNode(order.delivery_address));
+  const isPickup = order.fulfillment_method === 'pickup';
+  address.append(
+    element('strong', isPickup ? 'Pickup address: ' : 'Delivery address: '),
+    document.createTextNode(isPickup ? order.pickup_address : order.delivery_address),
+  );
   card.append(
     head,
     items,
@@ -374,7 +388,7 @@ function renderOrderCard(order) {
     address,
   );
 
-  if (order.status === 'placed') {
+  if (!isPickup && order.status === 'placed') {
     const edit = button('Change address', 'ghost small', 'map-pin');
     edit.addEventListener('click', () => editOrderAddress(order, card));
     card.append(edit);

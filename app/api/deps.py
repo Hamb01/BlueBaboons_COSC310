@@ -170,6 +170,7 @@ def get_checkout_service(
     cart_service: CartService = Depends(get_cart_service),
     menu_service: MenuService = Depends(get_menu_service),
     order_repository: OrderRepository = Depends(get_order_repository),
+    restaurant_service: RestaurantService = Depends(get_restaurant_service),
 ) -> CheckoutService:
     """Provide a checkout service backed by user, cart, menu, and order dependencies."""
     return CheckoutService(
@@ -177,4 +178,5 @@ def get_checkout_service(
         cart_service=cart_service,
         menu_service=menu_service,
         order_repository=order_repository,
+        restaurant_service=restaurant_service,
     )

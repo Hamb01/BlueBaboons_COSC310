@@ -11,7 +11,8 @@ from app.core.exceptions import (
     DomainError,
 )
 from app.schemas.cart_schema import Cart
-from app.schemas.order_schema import Order
+from app.schemas.order_schema import FulfillmentMethod, Order
+from app.services.restaurant_service import RestaurantService
 
 
 class OrderRepositoryCheckoutInterface(Protocol):
@@ -35,13 +36,17 @@ class CheckoutService:
         cart_service: Any,
         menu_service: Any,
         order_repository: OrderRepositoryCheckoutInterface,
+        restaurant_service: RestaurantService,
     ):
         self.user_service = user_service
         self.cart_service = cart_service
         self.menu_service = menu_service
         self.order_repository = order_repository
+        self.restaurant_service = restaurant_service
 
-    def checkout(self, customer_id: str) -> Order:
+    def checkout(
+        self, customer_id: str, fulfillment_method: FulfillmentMethod = "delivery"
+    ) -> Order:
         """Validate customer, cart, and menu items, save order, then close cart."""
         #Verify customer exists and is active (403 if deactivated)
         customer = self.require_active_customer(customer_id)
@@ -97,14 +102,22 @@ class CheckoutService:
                 }
             )
 
-        delivery_address = self.extract_delivery_address(customer)
+        delivery_address = None
+        pickup_address = None
+        if fulfillment_method == "pickup":
+            restaurant = self.restaurant_service.get_restaurant_details(cart.restaurant_id)
+            pickup_address = restaurant.address
+        else:
+            delivery_address = self.extract_delivery_address(customer)
         total_dec = subtotal_dec
 
         order_payload: dict[str, Any] = {
             "customer_id": customer_id,
             "restaurant_id": cart.restaurant_id,
             "status": "placed",
+            "fulfillment_method": fulfillment_method,
             "delivery_address": delivery_address,
+            "pickup_address": pickup_address,
             "items": order_items,
             "subtotal": float(subtotal_dec),
             "total": float(total_dec),
@@ -149,10 +162,14 @@ class CheckoutService:
 
     @staticmethod
     def extract_delivery_address(customer: Any) -> str:
-        address = getattr(customer, "delivery_address", None) or getattr(customer, "address", "")
+        address = (
+            getattr(customer, "delivery_address", None)
+            or getattr(customer, "address", None)
+            or ""
+        ).strip()
         if not address:
             raise CheckoutConflictError(
                 "Customer delivery address is missing.",
                 details="Update your delivery address before placing an order.",
             )
-        return str(address)
+        return address
