@@ -352,3 +352,16 @@ This document records externally assisted content, AI tooling, and design assist
 - **Verification:** All 245 pytest cases passed on Python 3.12. Codex used Chrome
   to verify registration, validation and duplicate feedback, sign-in, profile
   edits, two distinct saved order addresses after reload, and deactivation.
+
+## Testing delivery system 2026-12-04
+- **Tool / Assistant:** Copilot 
+- **Scope / Assistance:**
+- Asked Copilot to write full end-to-end regression test with an automated customer.
+- Copliot wrote the test, covering availability changes, updating an address, cancellation, and invalid transitions.
+
+- **Verificaton**
+- Written test passed.
+- Test was read over, ensuring it tested all required edge cases and that code was sound.
+- Team looked over test, esnuring we all understood what Copilot wrote and what exactly was being tested.
+
+
