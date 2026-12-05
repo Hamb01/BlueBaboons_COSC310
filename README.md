@@ -411,8 +411,7 @@ deactivated customer, error states, and persistence after restarting.
 ## Milestone records
 
 - Assistance and provenance: `docs/PROVENANCE.md`.
-- M3 [release verification](docs/milestone3/verification.md) and
-  [presentation speaker notes](docs/milestone3/presentation.md).
+- M3 [release verification](docs/milestone3/verification.md).
 - Team agreement and meeting notes: `scrum/`.
 - Milestone 1 was submitted with the tag `m1-vertical-slice`.
 - Milestone 2 is submitted with the immutable tag `m2-integrated-system`.

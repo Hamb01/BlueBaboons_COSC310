@@ -410,13 +410,13 @@ This document records externally assisted content, AI tooling, and design assist
 - Added new frontend tests which passed.
 - Checked if feature was properly implemented in the frontend, and it was.
 
-## M3 release documentation and presentation for issue #172
+## M3 release documentation for issue #172
 
 - **Tool / Assistant:** OpenAI Codex
 - **Scope / Assistance:** Cross-checked the release README against the packaged
   Compose workflow, documented the grader demo and report rules, recorded
-  approved PR reviews, and drafted the presentation and speaker timings.
+  approved PR reviews.
 - **Verification:** Started the archived build in a separate Compose project,
   checked all six demo sign-ins and report access by role, and verified the
-  released OpenAPI contract. The team still needs to review the presentation
-  and perform the independent deployment and submission checks.
+  released OpenAPI contract. The independent deployment and submission checks
+  remain open.
