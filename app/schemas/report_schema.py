@@ -29,7 +29,7 @@ class OrderStatusCountReport(BaseModel):
 
 
 class OrderReportsResponse(BaseModel):
-    """Platform-wide order reports; each list is empty when it has no results."""
+    """Order reports; scope depends on the authenticated user's permissions."""
 
     revenue_by_restaurant: list[RestaurantRevenueReport] = Field(
         default_factory=list,

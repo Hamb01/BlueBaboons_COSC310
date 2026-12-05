@@ -400,3 +400,12 @@ This document records externally assisted content, AI tooling, and design assist
 - Tests were carefully read over, ensuring I and the team understood their purpose and that they were actually doing their job.
 - Asked Copilot to explain its though process ensuring no code additions were useless or unnecessary.
 - In addition, I used an incremental model while working with copilot, I would give it instructions for implementing part of the final functionality, I would then test it myself and get copilot to explain it's reasoning beofre moving on to getting it to implement the next portion of the UI
+
+## Frontend Reports Implementation 2026-12-04
+- **Tool / Assistant:** Copilot 
+- **Scope / Assistance:**
+- Asked Copilot to hook up report feature to the frontend so owners and admins may see reports. Owners can only see reports done to their own restaurant.
+
+- **Verificaton**
+- Added new frontend tests which passed.
+- Checked if feature was properly implemented in the frontend, and it was.

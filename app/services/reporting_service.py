@@ -2,30 +2,51 @@
 
 from collections import Counter, defaultdict
 from decimal import Decimal
+from typing import Optional
 
 from app.core.exceptions import UserNotAuthorizedError
 from app.repositories.order_repository import OrderRepository
+from app.repositories.restaurant_repository import RestaurantRepository
 from app.schemas.report_schema import (
     MostOrderedItemReport,
     OrderReportsResponse,
     OrderStatusCountReport,
     RestaurantRevenueReport,
 )
-from app.schemas.user_schema import RestaurantAdmin, User
+from app.schemas.user_schema import RestaurantAdmin, RestaurantOwner, User
 
 
 class ReportingService:
-    """Calculates platform order reports for restaurant administrators."""
+    """Calculates order reports for administrators and scoped restaurant owners."""
 
-    def __init__(self, order_repository: OrderRepository):
+    def __init__(
+        self,
+        order_repository: OrderRepository,
+        restaurant_repository: Optional[RestaurantRepository] = None,
+    ):
         self.order_repository = order_repository
+        self.restaurant_repository = restaurant_repository or RestaurantRepository(
+            data_dir=order_repository.data_dir
+        )
 
     def get_order_reports(self, current_user: User) -> OrderReportsResponse:
         """Return reports from persisted order snapshots without modifying them."""
-        if type(current_user) is not RestaurantAdmin:
+        if isinstance(current_user, RestaurantOwner):
+            restaurant_ids = {
+                restaurant["id"]
+                for restaurant in self.restaurant_repository.get_all_restaurant()
+                if restaurant.get("owner_id") == current_user.id
+            }
+        elif type(current_user) is RestaurantAdmin:
+            restaurant_ids = None
+        else:
             raise UserNotAuthorizedError(forbidden_action="view platform reports")
 
-        orders = list(self.order_repository.orders.values())
+        orders = [
+            order
+            for order in self.order_repository.orders.values()
+            if restaurant_ids is None or order["restaurant_id"] in restaurant_ids
+        ]
         status_counts = Counter(order.get("status", "placed") for order in orders)
         revenue_by_restaurant: defaultdict[str, Decimal] = defaultdict(Decimal)
         item_quantities: defaultdict[tuple[str, str], int] = defaultdict(int)

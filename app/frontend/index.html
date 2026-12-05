@@ -26,6 +26,7 @@
         <span id="account" class="account-chip" hidden></span>
         <button id="open-profile" type="button" class="ghost" hidden>My profile</button>
         <button id="open-orders" type="button" class="ghost" hidden><i class="ph ph-receipt" aria-hidden="true"></i><span>My orders</span></button>
+        <button id="open-reports" type="button" class="ghost" hidden><i class="ph ph-chart-bar" aria-hidden="true"></i><span>Reports</span></button>
         <button id="open-customer-management" type="button" class="ghost" hidden><i class="ph ph-user-minus" aria-hidden="true"></i><span>Manage customers</span></button>
         <button id="open-approvals" type="button" class="ghost" hidden><i class="ph ph-user-check" aria-hidden="true"></i><span>Pending approvals</span></button>
         <button id="sign-in" type="button" class="ghost"><i class="ph ph-sign-in" aria-hidden="true"></i><span>Sign in</span></button>
@@ -263,6 +264,18 @@
     </div>
     <p id="orders-feedback" class="form-status" role="status"></p>
     <div id="orders-list" class="orders-list" aria-live="polite"></div>
+  </dialog>
+
+  <dialog id="reports-dialog" class="drawer" aria-labelledby="reports-title">
+    <div class="drawer-head">
+      <h2 id="reports-title">Order reports</h2>
+      <div class="drawer-head-actions">
+        <button id="refresh-reports" type="button" class="ghost small">Refresh</button>
+        <button id="close-reports" type="button" class="icon-button" aria-label="Close reports"><i class="ph ph-x" aria-hidden="true"></i></button>
+      </div>
+    </div>
+    <p id="reports-feedback" class="form-status" role="status"></p>
+    <div id="reports-content" aria-live="polite"></div>
   </dialog>
 </body>
 </html>

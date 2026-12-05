@@ -1,0 +1,12 @@
+{
+    "d01": {
+        "id": "d01",
+        "order_id": "o01",
+        "status": "delivered",
+        "delivery_address": "213-2532 Shoreline Dr",
+        "assigned_driver": {
+            "user_id": "s01",
+            "name": "David Truck"
+        }
+    }
+}

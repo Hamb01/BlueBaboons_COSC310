@@ -161,9 +161,15 @@ def get_order_service(
 
 def get_reporting_service(
     repository: OrderRepository = Depends(get_order_repository),
+    restaurant_repository: RestaurantRepository = Depends(
+        get_restaurant_repository
+    ),
 ) -> ReportingService:
     """Provide a reporting service backed by the order repository."""
-    return ReportingService(order_repository=repository)
+    return ReportingService(
+        order_repository=repository,
+        restaurant_repository=restaurant_repository,
+    )
 
 
 def get_delivery_service(
