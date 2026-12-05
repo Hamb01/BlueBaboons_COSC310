@@ -14,5 +14,8 @@ htmlcov
 .vscode
 .idea
 scrum/
-docs/
+docs/*
+!docs/milestone3/
+docs/milestone3/*
+!docs/milestone3/nginx.conf
 *.md
