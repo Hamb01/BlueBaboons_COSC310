@@ -173,9 +173,11 @@ C:\Users\tubul\BlueBaboons_COSC310\.venv\Scripts\python.exe -m uvicorn app.main:
 The interface displays loading, empty, unavailable-item, and error states.
 Saving refreshes the list and opens the saved restaurant. Restaurant data is
 fetched from the REST API rather than hard-coded in frontend files.
-Checkout and order history are available through the API
-(`/docs`); the frontend covers browsing, restaurant and menu management,
-customer deactivation, sign-in, and the cart.
+In the M3 frontend, customers choose pickup or delivery at checkout, track
+orders, and cancel eligible orders. Operators prepare orders and manage
+deliveries. Owners and admins open **Reports** to view order metrics.
+Follow the [M3 grader walkthrough](docs/milestone3/README.md#grader-walkthrough)
+for a complete browser demo.
 
 ## REST API
 
@@ -193,6 +195,8 @@ customer deactivation, sign-in, and the cart.
 | PUT / PATCH | `/restaurants/{restaurant_id}/menu/{item_id}` | Update menu item, availability, or `is_active` (owner/admin) |
 | DELETE | `/restaurants/{restaurant_id}/menu/{menu_item_id}` | Delete menu item (owner/admin, 204) |
 | POST | `/auth/login` | Sign in; returns an OAuth2 bearer-token response |
+| GET | `/auth/me` | Current account and role |
+| POST | `/customers` | Register a customer |
 | POST | `/users/specialty` | Register an inactive owner, admin, developer, or delivery driver |
 | GET | `/users/pending-approvals` | List specialty accounts the owner/developer may approve |
 | PATCH | `/users/{user_id}/activate` | Approve a pending specialty account |
@@ -205,7 +209,17 @@ customer deactivation, sign-in, and the cart.
 | PATCH / DELETE | `/cart/items/{menu_item_id}` | Change quantity / remove an item |
 | POST | `/checkout` | Check out my cart into an order (201) |
 | GET | `/customers/me/orders` | My order history |
-| GET | `/orders/{order_id}` | One of my orders |
+| GET | `/orders/{order_id}` | Order details for the customer or an authorized operator |
+| POST | `/orders/{order_id}/cancel` | Cancel my placed order and restore demo credit |
+| PATCH | `/orders/{order_id}/delivery-address` | Update an eligible delivery destination |
+| PATCH | `/orders/{order_id}/status` | Move an order to preparing or ready |
+| GET | `/restaurants/{restaurant_id}/orders` | Restaurant order queue |
+| GET / POST | `/orders/{order_id}/delivery` | Read my delivery progress / schedule a ready delivery order |
+| GET | `/restaurants/{restaurant_id}/deliveries` | Restaurant delivery queue |
+| GET | `/restaurants/{restaurant_id}/delivery-drivers` | Active drivers assigned to this restaurant |
+| PATCH | `/deliveries/{delivery_id}/driver` | Assign a driver |
+| PATCH | `/deliveries/{delivery_id}/status` | Dispatch or complete a delivery |
+| GET | `/reports/orders` | Read order reports as an admin or scoped owner |
 | GET | `/ui/` | Frontend |
 | GET | `/docs` | Interactive Swagger documentation |
 | GET | `/redoc` | ReDoc documentation |
@@ -397,6 +411,8 @@ deactivated customer, error states, and persistence after restarting.
 ## Milestone records
 
 - Assistance and provenance: `docs/PROVENANCE.md`.
+- M3 [release verification](docs/milestone3/verification.md) and
+  [presentation speaker notes](docs/milestone3/presentation.md).
 - Team agreement and meeting notes: `scrum/`.
 - Milestone 1 was submitted with the tag `m1-vertical-slice`.
 - Milestone 2 is submitted with the immutable tag `m2-integrated-system`.

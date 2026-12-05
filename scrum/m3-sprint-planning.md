@@ -170,6 +170,17 @@ The GitHub board records four epics, 16 assigned sub-issues, and 19 direct depen
 
 **For the team to confirm.** The December sprint end day, proposed priorities, and each member’s commitment.
 
+### Release handoff for #172
+
+The draft release contains two tested Linux amd64 archives built at
+`5b8396423b1c47b465cb07c11b917cf9615038b0`. The
+[grader walkthrough](../docs/milestone3/README.md#grader-walkthrough),
+[verification and approved PRs](../docs/milestone3/verification.md), and
+[eight-minute presentation plan](../docs/milestone3/presentation.md) are
+available for team review. Confirm the presenter lineup and teaching team's
+tag. The independent archive check and Canvas submission remain with #171
+and #173.
+
 <!-- Add further meeting notes here. -->
 
 [#108]: https://github.com/Hamb01/BlueBaboons_COSC310/issues/108
