@@ -61,6 +61,17 @@ def test_frontend_has_sign_in_and_cart(client: TestClient):
     assert 'id="customer-deactivation-form"' in page
 
 
+def test_frontend_exposes_reports_to_admins_and_restaurant_owners(client: TestClient):
+    page = client.get('/ui/').text
+    script = client.get('/ui/app.js').text
+    assert 'id="open-reports"' in page
+    assert '<dialog id="reports-dialog"' in page
+    assert "['owner', 'admin'].includes(session()?.role)" in script
+    assert "authRequest('/reports/orders')" in script
+    assert 'Revenue by restaurant' in script
+    assert 'Orders by status' in script
+
+
 def test_frontend_demo_accounts_include_developer_and_delivery_driver(client: TestClient):
     page = client.get('/ui/').text
     assert 'data-username="Hamb01" data-password="password">Developer</button>' in page

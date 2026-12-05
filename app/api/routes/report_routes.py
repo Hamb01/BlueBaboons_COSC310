@@ -17,7 +17,8 @@ router = APIRouter(prefix="/reports", tags=["Reports"])
     summary="Get Order Reports",
     description=(
         "Returns delivered revenue by restaurant and item rankings from delivered "
-        "orders, plus order counts by status. Restaurant administrators only."
+        "orders, plus order counts by status. Restaurant administrators can view "
+        "all restaurants; restaurant owners can view only their own restaurants."
     ),
     responses={
         status.HTTP_401_UNAUTHORIZED: {"description": "Not signed in"},

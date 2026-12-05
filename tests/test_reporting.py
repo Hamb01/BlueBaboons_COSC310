@@ -73,6 +73,20 @@ def make_admin():
     )
 
 
+def make_owner():
+    return RestaurantOwner(
+        id="o01",
+        username="owner",
+        name="Owner",
+        email="owner@example.com",
+        password="hashed",
+        hash_salt="salt",
+        account_is_active=True,
+        managed_restaurants=["r01", "r02"],
+        owned_restaurants=["r01", "r02"],
+    )
+
+
 def login(user_repo, user_id):
     return {"Authorization": f"Bearer {user_repo.generate_web_token(user_id)}"}
 
@@ -148,20 +162,38 @@ def test_empty_order_repository_returns_empty_report_lists(reporting_service):
     assert repository.store.path.read_bytes() == orders_file_before
 
 
-def test_only_restaurant_admins_can_access_reports(reporting_service):
+def test_restaurant_owner_reports_include_only_restaurants_they_own(
+    reporting_service,
+):
+    service, repository = reporting_service
+    service.restaurant_repository.restaurants = {
+        "r01": {"id": "r01", "owner_id": "o01"},
+        "r02": {"id": "r02", "owner_id": "o02"},
+    }
+    service.restaurant_repository.save_to_file()
+    repository.create_order(make_order(restaurant_id="r01", total=12.0))
+    repository.create_order(make_order(restaurant_id="r02", total=30.0))
+    repository.create_order(make_order(restaurant_id="r02", status="cancelled"))
+
+    report = service.get_order_reports(make_owner())
+
+    assert report == OrderReportsResponse(
+        revenue_by_restaurant=[{"restaurant_id": "r01", "revenue": 12.0}],
+        most_ordered_items=[
+            {
+                "restaurant_id": "r01",
+                "menu_item_id": "m01",
+                "name": "Beef Taco",
+                "quantity": 1,
+            }
+        ],
+        order_counts_by_status=[{"status": "delivered", "count": 1}],
+    )
+
+
+def test_other_roles_cannot_access_reports(reporting_service):
     service, _ = reporting_service
     denied_users = [
-        RestaurantOwner(
-            id="o01",
-            username="owner",
-            name="Owner",
-            email="owner@example.com",
-            password="hashed",
-            hash_salt="salt",
-            account_is_active=True,
-            managed_restaurants=["r01"],
-            owned_restaurants=["r01"],
-        ),
         Developer(
             id="d01",
             username="developer",
@@ -249,7 +281,43 @@ def test_restaurant_admin_can_get_order_reports(
     }
 
 
-def test_order_reports_require_authentication_and_restaurant_admin(
+def test_restaurant_owner_api_reports_are_scoped_to_owned_restaurants(
+    reporting_api, order_repo, isolated_user_repo
+):
+    order_repo.create_order(make_order(restaurant_id="r01", total=12.5))
+    order_repo.create_order(make_order(restaurant_id="r02", total=30.0))
+
+    owner_response = reporting_api.get(
+        "/reports/orders",
+        headers=login(isolated_user_repo, "o01"),
+    )
+
+    assert owner_response.status_code == 200
+    assert owner_response.json() == {
+        "revenue_by_restaurant": [{"restaurant_id": "r01", "revenue": 12.5}],
+        "most_ordered_items": [
+            {
+                "restaurant_id": "r01",
+                "menu_item_id": "m01",
+                "name": "Beef Taco",
+                "quantity": 1,
+            }
+        ],
+        "order_counts_by_status": [{"status": "delivered", "count": 1}],
+    }
+
+    admin_response = reporting_api.get(
+        "/reports/orders",
+        headers=login(isolated_user_repo, "a01"),
+    )
+    assert admin_response.status_code == 200
+    assert admin_response.json()["revenue_by_restaurant"] == [
+        {"restaurant_id": "r01", "revenue": 12.5},
+        {"restaurant_id": "r02", "revenue": 30.0},
+    ]
+
+
+def test_order_reports_require_authentication_and_authorized_role(
     reporting_api, isolated_user_repo
 ):
     developer = Developer(
@@ -265,7 +333,7 @@ def test_order_reports_require_authentication_and_restaurant_admin(
     isolated_user_repo.store.save(isolated_user_repo.users)
 
     assert reporting_api.get("/reports/orders").status_code == 401
-    for user_id in ("c01", "o01", "d01"):
+    for user_id in ("c01", "d01"):
         response = reporting_api.get(
             "/reports/orders",
             headers=login(isolated_user_repo, user_id),

@@ -20,6 +20,7 @@ const profileFields = ['name', 'email', 'address', 'city', 'province', 'postal_c
 let editingProfile = false;
 const cartDialog = $('#cart-dialog');
 const ordersDialog = $('#orders-dialog');
+const reportsDialog = $('#reports-dialog');
 const restaurantsById = new Map();
 let editingId = null;
 let listRequest = 0;
@@ -106,6 +107,7 @@ function session() {
 const isCustomer = () => session()?.role === 'customer';
 const isStaff = () => ['owner', 'admin', 'developer'].includes(session()?.role);
 const isAdmin = () => ['admin', 'developer'].includes(session()?.role);
+const canViewReports = () => ['owner', 'admin'].includes(session()?.role);
 
 function canManageDeliveries(restaurant) {
   const user = session();
@@ -148,6 +150,7 @@ function showSignedOut() {
   $('#open-profile').hidden = true;
   $('#sign-out').hidden = true;
   $('#open-orders').hidden = true;
+  $('#open-reports').hidden = true;
   $('#open-customer-management').hidden = true;
   $('#open-approvals').hidden = true;
   $('#open-cart').hidden = false;
@@ -171,6 +174,7 @@ async function refreshAccount() {
   $('#sign-in').hidden = true;
   $('#sign-up').hidden = true;
   $('#open-profile').hidden = user.role !== 'customer';
+  $('#open-reports').hidden = !canViewReports();
   $('#sign-out').hidden = false;
   $('#open-approvals').hidden = !['owner', 'developer'].includes(user.role);
   if (user.role === 'customer') {
@@ -903,6 +907,103 @@ ordersRefresh.addEventListener('click', refreshOrdersFromButton);
 $('#open-orders').addEventListener('click', openOrders);
 $('#close-orders').addEventListener('click', () => ordersDialog.close());
 
+const reportsContent = $('#reports-content');
+const reportsFeedback = $('#reports-feedback');
+const reportsRefresh = $('#refresh-reports');
+let reportsRequest = 0;
+
+function renderReportSection(title, rows, emptyMessage, renderRow) {
+  const section = element('section', undefined, 'report-section');
+  section.append(element('h3', title));
+  const list = element('div', undefined, 'report-list');
+  if (rows.length) {
+    rows.forEach(row => list.append(renderRow(row)));
+  } else {
+    list.append(element('p', emptyMessage, 'order-meta'));
+  }
+  section.append(list);
+  return section;
+}
+
+function renderReportCard(title, value, detail) {
+  const card = element('article', undefined, 'order-card');
+  const header = element('header');
+  header.append(element('strong', title), element('span', value));
+  card.append(header);
+  if (detail) card.append(element('p', detail, 'order-meta'));
+  return card;
+}
+
+function renderOrderReports(reports) {
+  return [
+    renderReportSection(
+      'Revenue by restaurant',
+      reports.revenue_by_restaurant,
+      'No delivered-order revenue yet.',
+      row => renderReportCard(row.restaurant_id, money(row.revenue)),
+    ),
+    renderReportSection(
+      'Most ordered items',
+      reports.most_ordered_items,
+      'No delivered items yet.',
+      row => renderReportCard(
+        row.name,
+        `${row.quantity} ordered`,
+        `${row.restaurant_id} · ${row.menu_item_id}`,
+      ),
+    ),
+    renderReportSection(
+      'Orders by status',
+      reports.order_counts_by_status,
+      'No orders yet.',
+      row => renderReportCard(
+        row.status.replaceAll('_', ' '),
+        `${row.count} orders`,
+      ),
+    ),
+  ];
+}
+
+function setReportsFeedback(message, isError = false) {
+  reportsFeedback.textContent = message;
+  reportsFeedback.classList.toggle('error', isError);
+}
+
+async function refreshReports() {
+  const requestId = ++reportsRequest;
+  reportsRefresh.disabled = true;
+  reportsContent.setAttribute('aria-busy', 'true');
+  try {
+    const reports = await authRequest('/reports/orders');
+    if (requestId !== reportsRequest || !reportsDialog.open) return;
+    reportsContent.replaceChildren(...renderOrderReports(reports));
+  } finally {
+    if (requestId === reportsRequest) {
+      reportsRefresh.disabled = false;
+      reportsContent.removeAttribute('aria-busy');
+    }
+  }
+}
+
+async function refreshReportsFromButton() {
+  setReportsFeedback('');
+  try {
+    await refreshReports();
+  } catch (error) {
+    setReportsFeedback(error.message, true);
+  }
+}
+
+function openReports() {
+  reportsContent.replaceChildren();
+  reportsDialog.showModal();
+  refreshReportsFromButton();
+}
+
+reportsRefresh.addEventListener('click', refreshReportsFromButton);
+$('#open-reports').addEventListener('click', openReports);
+$('#close-reports').addEventListener('click', () => reportsDialog.close());
+
 let deliveryManagementRequest = 0;
 
 function renderOrderManagement(restaurant, container, orders) {
@@ -1112,6 +1213,7 @@ async function refreshDeliveryManagement(restaurant, container) {
 for (const dialog of [
   cartDialog,
   ordersDialog,
+  reportsDialog,
   approvalsDialog,
   loginDialog,
   editor,
