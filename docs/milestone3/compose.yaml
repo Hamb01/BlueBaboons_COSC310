@@ -1,0 +1,26 @@
+services:
+  frontend:
+    image: bluebaboons/frontend:m3
+    platform: linux/amd64
+    pull_policy: never
+    ports:
+      - "127.0.0.1:${BLUEBABOONS_PORT:-8000}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  backend:
+    image: bluebaboons/backend:m3
+    platform: linux/amd64
+    pull_policy: never
+    volumes:
+      - app-data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+      start_period: 5s
+
+volumes:
+  app-data:

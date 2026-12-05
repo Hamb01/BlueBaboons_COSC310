@@ -35,6 +35,8 @@ rebuild the application.
 
 ## Quick start: Docker
 
+For the assessed two-image Docker deployment, see the [Milestone 3 release guide](docs/milestone3/README.md).
+
 Install Docker with Compose, then run:
 
 ```powershell

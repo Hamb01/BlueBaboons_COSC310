@@ -161,12 +161,10 @@ app.include_router(delivery_routes.router)
 app.include_router(order_routes.router)
 app.include_router(report_routes.router)
 
-# Serve the frontend alongside the REST API (also included in the Docker image).
-app.mount(
-    "/ui",
-    StaticFiles(directory=Path(__file__).resolve().parent / "frontend", html=True),
-    name="frontend",
-)
+# The development checkout includes these assets. The split release serves them via nginx.
+frontend_dir = Path(__file__).resolve().parent / "frontend"
+if frontend_dir.is_dir():
+    app.mount("/ui", StaticFiles(directory=frontend_dir, html=True), name="frontend")
 
 
 @app.get("/", tags=["Root"], summary="API Root Overview")
