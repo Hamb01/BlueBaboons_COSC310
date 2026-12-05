@@ -5,7 +5,7 @@ from app.api.deps import get_current_user, get_order_repository
 from app.main import app
 from app.repositories.order_repository import OrderRepository
 from app.repositories.user_repository import UserRepository
-from app.schemas.user_schema import RestaurantAdmin, SupportStaff
+from app.schemas.user_schema import DeliveryDriver, RestaurantAdmin
 from app.services.delivery_service import DeliveryService
 from app.services.order_service import OrderService
 from app.services.user_service import UserService
@@ -226,17 +226,17 @@ def test_restaurant_and_delivery_statuses_persist_and_terminal_orders_reject_upd
         assert response.status_code == 200, response.text
         assert response.json()["status"] == new_status
 
-    staff = SupportStaff(
+    driver = DeliveryDriver(
         id="s01",
-        username="delivery-staff",
-        name="Delivery Staff",
-        email="staff@example.com",
+        username="delivery-driver",
+        name="Delivery Driver",
+        email="driver@example.com",
         password="hashed",
         hash_salt="salt",
         account_is_active=True,
         assigned_restaurants=["r01"],
     )
-    isolated_user_repo.users[staff.id] = staff.model_dump()
+    isolated_user_repo.users[driver.id] = driver.model_dump()
     isolated_user_repo.store.save(isolated_user_repo.users)
     service = DeliveryService(
         order_service=OrderService(repository=order_repo),
@@ -246,7 +246,7 @@ def test_restaurant_and_delivery_statuses_persist_and_terminal_orders_reject_upd
         order_id, isolated_user_repo.get_user_data_from_id("a01")
     )
     service.assign_driver(
-        delivery.id, staff.id, isolated_user_repo.get_user_data_from_id("a01")
+        delivery.id, driver.id, isolated_user_repo.get_user_data_from_id("a01")
     )
 
     for new_status in ("out_for_delivery", "delivered"):
@@ -457,14 +457,14 @@ def test_restaurant_order_access_is_scoped_to_owner_or_admin(
     assert admin_response.status_code == 200
 
 
-def test_assigned_staff_can_transition_orders_but_unassigned_staff_cannot(
+def test_assigned_driver_can_transition_orders_but_unassigned_driver_cannot(
     api, order_repo, monkeypatch
 ):
-    assigned_staff = SupportStaff(
+    assigned_driver = DeliveryDriver(
         id="s01",
-        username="staff",
-        name="Assigned Staff",
-        email="staff@example.com",
+        username="delivery-driver",
+        name="Assigned Driver",
+        email="driver@example.com",
         password="hashed",
         hash_salt="salt",
         account_is_active=True,
@@ -473,7 +473,7 @@ def test_assigned_staff_can_transition_orders_but_unassigned_staff_cannot(
     monkeypatch.setitem(
         app.dependency_overrides,
         get_current_user,
-        lambda: assigned_staff,
+        lambda: assigned_driver,
     )
     assigned_order = order_repo.create_order(make_order())
     assigned_response = api.patch(

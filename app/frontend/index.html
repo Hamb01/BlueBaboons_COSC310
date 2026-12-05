@@ -26,6 +26,8 @@
         <span id="account" class="account-chip" hidden></span>
         <button id="open-profile" type="button" class="ghost" hidden>My profile</button>
         <button id="open-orders" type="button" class="ghost" hidden><i class="ph ph-receipt" aria-hidden="true"></i><span>My orders</span></button>
+        <button id="open-customer-management" type="button" class="ghost" hidden><i class="ph ph-user-minus" aria-hidden="true"></i><span>Manage customers</span></button>
+        <button id="open-approvals" type="button" class="ghost" hidden><i class="ph ph-user-check" aria-hidden="true"></i><span>Pending approvals</span></button>
         <button id="sign-in" type="button" class="ghost"><i class="ph ph-sign-in" aria-hidden="true"></i><span>Sign in</span></button>
         <button id="sign-up" type="button" class="ghost">Create account</button>
         <button id="sign-out" type="button" class="ghost" hidden><i class="ph ph-sign-out" aria-hidden="true"></i><span>Sign out</span></button>
@@ -122,6 +124,29 @@
     </form>
   </dialog>
 
+  <dialog id="menu-item-editor" class="modal">
+    <form id="menu-item-form">
+      <div class="modal-head"><h2>Add menu item</h2><button id="close-menu-item-editor" type="button" class="icon-button" aria-label="Close"><i class="ph ph-x" aria-hidden="true"></i></button></div>
+      <label class="field"><span>Name</span><input name="name" required maxlength="200"></label>
+      <label class="field"><span>Description</span><input name="description" required maxlength="500"></label>
+      <label class="field"><span>Price</span><input name="price" type="number" min="0" step="0.01" required></label>
+      <label class="checkbox"><input name="availability" type="checkbox" checked> Available to order</label>
+      <p id="menu-item-error" class="error" role="alert"></p>
+      <button id="save-menu-item" type="submit" class="primary wide">Add menu item</button>
+    </form>
+  </dialog>
+
+  <dialog id="customer-deactivation-dialog" class="modal">
+    <form id="customer-deactivation-form">
+      <div class="modal-head"><h2>Deactivate customer</h2><button id="close-customer-deactivation" type="button" class="icon-button" aria-label="Close"><i class="ph ph-x" aria-hidden="true"></i></button></div>
+      <p>Enter the customer account ID to deactivate. The account will no longer be able to sign in.</p>
+      <label class="field"><span>Customer ID</span><input name="customer_id" required autocomplete="off"></label>
+      <label class="field"><span>Reason (optional)</span><input name="reason" maxlength="500"></label>
+      <p id="customer-deactivation-error" class="error" role="alert"></p>
+      <button id="deactivate-customer" type="submit" class="primary wide">Deactivate account</button>
+    </form>
+  </dialog>
+
   <dialog id="login-dialog" class="modal">
     <form id="login-form">
       <div class="modal-head"><h2>Sign in</h2><button id="close-login" type="button" class="icon-button" aria-label="Close"><i class="ph ph-x" aria-hidden="true"></i></button></div>
@@ -136,6 +161,8 @@
           <button type="button" class="chip" data-username="UserName1" data-password="HardPassword1234">Customer</button>
           <button type="button" class="chip" data-username="owner1" data-password="owner1pass">Owner</button>
           <button type="button" class="chip" data-username="admin1" data-password="admin1pass">Admin</button>
+          <button type="button" class="chip" data-username="Hamb01" data-password="password">Developer</button>
+          <button type="button" class="chip" data-username="mr_driver_guy518" data-password="I_Love_Trucks">Delivery driver</button>
         </div>
       </div>
     </form>
@@ -158,8 +185,51 @@
         <label class="field"><span>Postal code</span><input name="postal_code" required autocomplete="postal-code"></label>
       </fieldset>
       <button id="save-customer" type="submit" class="primary wide">Create account</button>
+      <button id="open-specialty-registration" type="button" class="ghost wide">Create a specialty account</button>
       <button id="deactivate-customer" type="button" class="ghost" hidden>Deactivate account</button>
     </form>
+  </dialog>
+
+  <dialog id="specialty-dialog" class="modal" aria-labelledby="specialty-title">
+    <form id="specialty-form">
+      <div class="modal-head"><h2 id="specialty-title">Create a specialty account</h2><button id="close-specialty" type="button" class="icon-button" aria-label="Close"><i class="ph ph-x" aria-hidden="true"></i></button></div>
+      <label class="field"><span>Account type</span>
+        <select name="role" required>
+          <option value="">Choose an account type</option>
+          <option value="admin">Restaurant admin</option>
+          <option value="owner">Restaurant owner</option>
+          <option value="developer">Developer</option>
+          <option value="delivery_driver">Delivery driver</option>
+        </select>
+      </label>
+      <label class="field"><span>Username</span><input name="username" required autocomplete="username"></label>
+      <label class="field"><span>Full name</span><input name="name" required autocomplete="name"></label>
+      <label class="field"><span>Email</span><input name="email" type="email" required autocomplete="email"></label>
+      <label class="field"><span>Password</span><input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+      <fieldset id="specialty-managed-restaurants" class="specialty-fields" hidden>
+        <legend>Restaurants this admin will manage</legend>
+        <label class="field"><span>Select one or more restaurants</span><select name="managed_restaurants" multiple required size="4"></select></label>
+      </fieldset>
+      <fieldset id="specialty-assigned-restaurants" class="specialty-fields" hidden>
+        <legend>Restaurants this driver will serve</legend>
+        <label class="field"><span>Select one or more restaurants</span><select name="assigned_restaurants" multiple required size="4"></select></label>
+      </fieldset>
+      <p class="form-status">Specialty accounts may be created but are inactive until approved</p>
+      <p id="specialty-error" class="error" role="alert"></p>
+      <button id="submit-specialty" type="submit" class="primary wide">Request account</button>
+    </form>
+  </dialog>
+
+  <dialog id="approvals-dialog" class="drawer" aria-labelledby="approvals-title">
+    <div class="drawer-head">
+      <h2 id="approvals-title">Pending specialty accounts</h2>
+      <div class="drawer-head-actions">
+        <button id="refresh-approvals" type="button" class="ghost small">Refresh</button>
+        <button id="close-approvals" type="button" class="icon-button" aria-label="Close approvals"><i class="ph ph-x" aria-hidden="true"></i></button>
+      </div>
+    </div>
+    <p id="approvals-feedback" class="form-status" role="status"></p>
+    <div id="approvals-list" class="orders-list" aria-live="polite"></div>
   </dialog>
 
   <dialog id="cart-dialog" class="drawer" aria-labelledby="cart-title">

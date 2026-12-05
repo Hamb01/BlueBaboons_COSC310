@@ -10,6 +10,7 @@ from app.api.deps import (
 from app.schemas.delivery_schema import (
     CustomerDeliveryResponse,
     Delivery,
+    DeliveryDriver,
     DeliveryDriverAssignment,
     DeliveryStatusUpdate,
 )
@@ -63,6 +64,46 @@ def get_delivery(
 
 
 @router.get(
+    "/restaurants/{restaurant_id}/deliveries",
+    response_model=list[Delivery],
+    status_code=status.HTTP_200_OK,
+    summary="List Restaurant Deliveries",
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {"description": "Not signed in"},
+        status.HTTP_403_FORBIDDEN: {"description": "Not authorized for this restaurant"},
+        status.HTTP_404_NOT_FOUND: {"description": "Restaurant not found"},
+    },
+)
+def list_restaurant_deliveries(
+    restaurant_id: str,
+    user: User = Depends(get_current_active_user),
+    service: DeliveryService = Depends(get_delivery_service),
+) -> list[Delivery]:
+    """Return delivery records for an authorized restaurant operator."""
+    return service.list_restaurant_deliveries(restaurant_id, user)
+
+
+@router.get(
+    "/restaurants/{restaurant_id}/delivery-drivers",
+    response_model=list[DeliveryDriver],
+    status_code=status.HTTP_200_OK,
+    summary="List Restaurant Delivery Drivers",
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {"description": "Not signed in"},
+        status.HTTP_403_FORBIDDEN: {"description": "Not authorized for this restaurant"},
+        status.HTTP_404_NOT_FOUND: {"description": "Restaurant not found"},
+    },
+)
+def list_restaurant_delivery_drivers(
+    restaurant_id: str,
+    user: User = Depends(get_current_active_user),
+    service: DeliveryService = Depends(get_delivery_service),
+) -> list[DeliveryDriver]:
+    """Return active delivery drivers assigned to an authorized restaurant."""
+    return service.list_restaurant_drivers(restaurant_id, user)
+
+
+@router.get(
     "/orders/{order_id}/delivery",
     response_model=CustomerDeliveryResponse,
     status_code=status.HTTP_200_OK,
@@ -100,7 +141,7 @@ def assign_delivery_driver(
     user: User = Depends(get_current_active_user),
     service: DeliveryService = Depends(get_delivery_service),
 ) -> Delivery:
-    """Assign a restaurant-authorized support staff member to a delivery."""
+    """Assign a restaurant-authorized delivery driver to a delivery."""
     return service.assign_driver(delivery_id, payload.driver_id, user)
 
 

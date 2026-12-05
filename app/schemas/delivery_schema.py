@@ -30,7 +30,7 @@ class Delivery(BaseModel):
 
 
 class DeliveryDriverAssignment(BaseModel):
-    """Request body for assigning a SupportStaff driver to a delivery."""
+    """Request body for assigning a delivery driver to a delivery."""
 
     model_config = ConfigDict(extra="forbid")
 

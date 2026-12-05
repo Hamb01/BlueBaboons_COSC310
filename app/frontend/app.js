@@ -5,10 +5,17 @@ const details = $('#details');
 const notice = $('#notice');
 const editor = $('#editor');
 const restaurantForm = $('#restaurant-form');
+const menuItemEditor = $('#menu-item-editor');
+const menuItemForm = $('#menu-item-form');
+const customerDeactivationDialog = $('#customer-deactivation-dialog');
+const customerDeactivationForm = $('#customer-deactivation-form');
 const loginDialog = $('#login-dialog');
 const loginForm = $('#login-form');
 const customerDialog = $('#customer-dialog');
 const customerForm = $('#customer-form');
+const specialtyDialog = $('#specialty-dialog');
+const specialtyForm = $('#specialty-form');
+const approvalsDialog = $('#approvals-dialog');
 const profileFields = ['name', 'email', 'address', 'city', 'province', 'postal_code'];
 let editingProfile = false;
 const cartDialog = $('#cart-dialog');
@@ -18,6 +25,8 @@ let editingId = null;
 let listRequest = 0;
 let detailRequest = 0;
 let noticeTimer = null;
+let authenticatedUser = null;
+let menuRestaurantId = null;
 
 // Use textContent for API data so names are always displayed as text.
 function element(tag, text, className) {
@@ -90,23 +99,19 @@ function setToken(token) {
   } catch { /* Private browsing: stay signed in until the page closes. */ }
 }
 
-// Read the user id from the token to decide which controls to show.
-// The server still checks every request; this only hides buttons that would be refused.
 function session() {
-  const token = getToken();
-  if (!token) return null;
-  try {
-    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-    if (payload.exp && payload.exp * 1000 < Date.now()) return null;
-    const roles = {c: 'customer', o: 'owner', a: 'admin', d: 'developer', s: 'support'};
-    return {id: payload.id, role: roles[String(payload.id)[0]] || 'customer'};
-  } catch {
-    return null;
-  }
+  return authenticatedUser;
 }
 
 const isCustomer = () => session()?.role === 'customer';
 const isStaff = () => ['owner', 'admin', 'developer'].includes(session()?.role);
+const isAdmin = () => ['admin', 'developer'].includes(session()?.role);
+
+function canManageDeliveries(restaurant) {
+  const user = session();
+  return user?.role === 'admin'
+    || (user?.role === 'owner' && restaurant.owner_id === user.id);
+}
 
 function canManage(restaurant) {
   const user = session();
@@ -136,40 +141,52 @@ function setAccountLabel(name, role) {
 }
 
 function showSignedOut() {
+  authenticatedUser = null;
   $('#account').hidden = true;
   $('#sign-in').hidden = false;
   $('#sign-up').hidden = false;
   $('#open-profile').hidden = true;
   $('#sign-out').hidden = true;
   $('#open-orders').hidden = true;
+  $('#open-customer-management').hidden = true;
+  $('#open-approvals').hidden = true;
   $('#open-cart').hidden = false;
   $('#create-restaurant').hidden = true;
   setCartCount(0);
 }
 
 async function refreshAccount() {
-  const user = session();
-  if (!user) {
-    setToken(null);
+  if (!getToken()) {
     return showSignedOut();
   }
+  try {
+    authenticatedUser = await authRequest('/auth/me');
+  } catch (error) {
+    authenticatedUser = null;
+    showSignedOut();
+    showMessage(error.message, true);
+    return;
+  }
+  const user = session();
   $('#sign-in').hidden = true;
   $('#sign-up').hidden = true;
   $('#open-profile').hidden = user.role !== 'customer';
   $('#sign-out').hidden = false;
+  $('#open-approvals').hidden = !['owner', 'developer'].includes(user.role);
   if (user.role === 'customer') {
+    $('#open-customer-management').hidden = true;
     $('#open-orders').hidden = false;
     $('#open-cart').hidden = false;
     $('#create-restaurant').hidden = true;
+    setAccountLabel(user.name.split(' ')[0], user.role);
     try {
-      const me = await authRequest('/customers/me');
-      setAccountLabel(me.name.split(' ')[0], 'customer');
       await refreshCart();
     } catch (error) {
-      if (error.status !== 401) showMessage(error.message, true);
+      showMessage(error.message, true);
     }
   } else {
-    setAccountLabel(user.id, user.role);
+    $('#open-customer-management').hidden = !isAdmin();
+    setAccountLabel(user.name.split(' ')[0], user.role);
     $('#open-orders').hidden = true;
     $('#open-cart').hidden = true;
     $('#create-restaurant').hidden = !isStaff();
@@ -250,6 +267,7 @@ async function openCustomerForm(profile) {
   $('#customer-title').textContent = title;
   $('#save-customer').textContent = profile ? 'Save changes' : title;
   $('#customer-password').hidden = profile;
+  $('#open-specialty-registration').hidden = profile;
   customerInputs.password.disabled = profile;
   customerInputs.username.readOnly = profile;
   $('#deactivate-customer').hidden = true;
@@ -307,6 +325,206 @@ customerForm.addEventListener('submit', async event => {
     setCustomerFormBusy(false);
   }
 });
+
+let specialtyRestaurantsPromise = null;
+
+async function updateSpecialtyFields() {
+  const role = specialtyForm.elements.role.value;
+  const managedSection = $('#specialty-managed-restaurants');
+  const assignedSection = $('#specialty-assigned-restaurants');
+  const managedSelect = specialtyForm.elements.managed_restaurants;
+  const assignedSelect = specialtyForm.elements.assigned_restaurants;
+  const needsManaged = role === 'admin';
+  const needsAssigned = role === 'delivery_driver';
+
+  managedSection.hidden = !needsManaged;
+  managedSelect.disabled = !needsManaged;
+  managedSelect.required = needsManaged;
+  assignedSection.hidden = !needsAssigned;
+  assignedSelect.disabled = !needsAssigned;
+  assignedSelect.required = needsAssigned;
+  $('#specialty-error').textContent = '';
+  if (!needsManaged && !needsAssigned) return;
+
+  managedSelect.disabled = true;
+  assignedSelect.disabled = true;
+  try {
+    if (!specialtyRestaurantsPromise) {
+      specialtyRestaurantsPromise = request('/restaurants').catch(error => {
+        specialtyRestaurantsPromise = null;
+        throw error;
+      });
+    }
+    const restaurants = await specialtyRestaurantsPromise;
+    if (specialtyForm.elements.role.value !== role) return;
+    for (const select of [managedSelect, assignedSelect]) {
+      const selectedValues = new Set(
+        Array.from(select.selectedOptions, option => option.value),
+      );
+      select.replaceChildren(...restaurants.map(restaurant => {
+        const option = element('option', restaurant.name);
+        option.value = restaurant.id;
+        option.selected = selectedValues.has(restaurant.id);
+        return option;
+      }));
+    }
+    managedSelect.disabled = !needsManaged;
+    assignedSelect.disabled = !needsAssigned;
+  } catch (error) {
+    $('#specialty-error').textContent = error.message;
+  }
+}
+
+function openSpecialtyForm() {
+  customerDialog.close();
+  specialtyForm.reset();
+  $('#specialty-error').textContent = '';
+  updateSpecialtyFields();
+  specialtyDialog.showModal();
+}
+
+$('#open-specialty-registration').addEventListener('click', openSpecialtyForm);
+$('#close-specialty').addEventListener('click', () => specialtyDialog.close());
+specialtyForm.elements.role.addEventListener('change', updateSpecialtyFields);
+
+specialtyForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const role = specialtyForm.elements.role.value;
+  const payload = {
+    role,
+    username: specialtyForm.elements.username.value.trim(),
+    name: specialtyForm.elements.name.value.trim(),
+    email: specialtyForm.elements.email.value.trim(),
+    password: specialtyForm.elements.password.value,
+  };
+  if (role === 'admin') {
+    payload.managed_restaurants = Array.from(
+      specialtyForm.elements.managed_restaurants.selectedOptions,
+      option => option.value,
+    );
+  } else if (role === 'owner') {
+    payload.managed_restaurants = [];
+    payload.owned_restaurants = [];
+  } else if (role === 'delivery_driver') {
+    payload.assigned_restaurants = Array.from(
+      specialtyForm.elements.assigned_restaurants.selectedOptions,
+      option => option.value,
+    );
+  }
+
+  const submit = $('#submit-specialty');
+  submit.disabled = true;
+  $('#close-specialty').disabled = true;
+  $('#specialty-error').textContent = '';
+  try {
+    await request('/users/specialty', jsonBody('POST', payload));
+    specialtyDialog.close();
+    specialtyForm.reset();
+    loginForm.reset();
+    loginForm.elements.username.value = payload.username;
+    $('#login-error').textContent = '';
+    $('#login-status').textContent =
+      'Account request submitted. It remains inactive until approved.';
+    loginDialog.showModal();
+    loginForm.elements.password.focus();
+  } catch (error) {
+    $('#specialty-error').textContent = error.message;
+  } finally {
+    submit.disabled = false;
+    $('#close-specialty').disabled = false;
+  }
+});
+
+const approvalsList = $('#approvals-list');
+const approvalsFeedback = $('#approvals-feedback');
+let approvalsRequest = 0;
+
+const specialtyRoleLabels = {
+  admin: 'Restaurant admin',
+  owner: 'Restaurant owner',
+  developer: 'Developer',
+  delivery_driver: 'Delivery driver',
+};
+
+function setApprovalsFeedback(message, isError = false) {
+  approvalsFeedback.textContent = message;
+  approvalsFeedback.classList.toggle('error', isError);
+}
+
+async function refreshPendingApprovals() {
+  const requestId = ++approvalsRequest;
+  const refresh = $('#refresh-approvals');
+  refresh.disabled = true;
+  approvalsList.setAttribute('aria-busy', 'true');
+  setApprovalsFeedback('');
+  try {
+    const accounts = await authRequest('/users/pending-approvals');
+    if (requestId !== approvalsRequest || !approvalsDialog.open) return;
+    if (accounts.length === 0) {
+      approvalsList.replaceChildren(
+        element('p', 'No accounts are waiting for your approval.', 'empty-state'),
+      );
+      return;
+    }
+
+    approvalsList.replaceChildren(...accounts.map(account => {
+      const card = element('article', undefined, 'order-card');
+      const header = element('header');
+      header.append(
+        element('strong', account.name),
+        element('span', specialtyRoleLabels[account.role] || account.role),
+      );
+      card.append(
+        header,
+        element('p', `${account.username} · ${account.email}`, 'order-meta'),
+      );
+      if (account.restaurant_ids.length) {
+        card.append(element(
+          'p',
+          `Restaurants: ${account.restaurant_ids.join(', ')}`,
+          'order-meta',
+        ));
+      }
+      const approve = button('Approve account', 'primary small', 'user-check');
+      approve.addEventListener('click', async () => {
+        approve.disabled = true;
+        try {
+          await authRequest(
+            `/users/${encodeURIComponent(account.id)}/activate`,
+            {method: 'PATCH'},
+          );
+          showMessage(`${account.name}'s account is now active.`);
+          await refreshPendingApprovals();
+        } catch (error) {
+          setApprovalsFeedback(error.message, true);
+          approve.disabled = false;
+        }
+      });
+      card.append(approve);
+      return card;
+    }));
+  } catch (error) {
+    if (requestId === approvalsRequest) {
+      approvalsList.replaceChildren();
+      setApprovalsFeedback(error.message, true);
+    }
+  } finally {
+    if (requestId === approvalsRequest) {
+      approvalsList.removeAttribute('aria-busy');
+      refresh.disabled = false;
+    }
+  }
+}
+
+function openApprovals() {
+  approvalsList.replaceChildren();
+  approvalsDialog.showModal();
+  refreshPendingApprovals();
+}
+
+$('#open-approvals').addEventListener('click', openApprovals);
+$('#refresh-approvals').addEventListener('click', refreshPendingApprovals);
+$('#close-approvals').addEventListener('click', () => approvalsDialog.close());
 
 $('#deactivate-customer').addEventListener('click', async () => {
   if (!window.confirm('Deactivate your account? You will be signed out.')) return;
@@ -685,10 +903,228 @@ ordersRefresh.addEventListener('click', refreshOrdersFromButton);
 $('#open-orders').addEventListener('click', openOrders);
 $('#close-orders').addEventListener('click', () => ordersDialog.close());
 
+let deliveryManagementRequest = 0;
+
+function renderOrderManagement(restaurant, container, orders) {
+  const panel = element('section', undefined, 'operations-panel');
+  panel.append(element('h3', 'Order preparation', 'operations-title'));
+  const list = element('div', undefined, 'delivery-management-list');
+  const activeOrders = orders
+    .filter(order => ['placed', 'preparing', 'ready'].includes(order.status))
+    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+
+  if (activeOrders.length === 0) {
+    list.append(element('p', 'No active orders for this restaurant.', 'empty-state'));
+  }
+
+  for (const order of activeOrders) {
+    const card = element('article', undefined, 'delivery-card');
+    const heading = element('header');
+    heading.append(
+      element('strong', `Order ${order.id}`),
+      element('span', orderStatusLabel(order.status)),
+    );
+    const itemSummary = order.items
+      .map(item => `${item.quantity} x ${item.name}`)
+      .join(', ');
+    card.append(
+      heading,
+      element('p', itemSummary, 'order-address'),
+      element('p', `${order.fulfillment_method === 'pickup' ? 'Pickup' : 'Delivery'} · ${money(order.total)}`, 'order-meta'),
+    );
+
+    const nextStatus = order.status === 'placed'
+      ? 'preparing'
+      : order.status === 'preparing' ? 'ready' : null;
+    if (nextStatus) {
+      const advance = button(
+        nextStatus === 'preparing' ? 'Start preparing' : 'Mark ready',
+        'primary small',
+        nextStatus === 'preparing' ? 'cooking-pot' : 'check',
+      );
+      advance.addEventListener('click', async () => {
+        advance.disabled = true;
+        try {
+          await authRequest(
+            `${orderPath(order)}/status`,
+            jsonBody('PATCH', {status: nextStatus}),
+          );
+          showMessage(`Order ${order.id} is now ${orderStatusLabel(nextStatus).toLowerCase()}.`);
+          await refreshDeliveryManagement(restaurant, container);
+        } catch (error) {
+          showMessage(error.message, true);
+          advance.disabled = false;
+        }
+      });
+      card.append(advance);
+    }
+    list.append(card);
+  }
+  panel.append(list);
+  return panel;
+}
+
+function renderDeliveryManagement(restaurant, container, orders, deliveries, drivers) {
+  const deliveriesByOrder = new Map(deliveries.map(delivery => [delivery.order_id, delivery]));
+  const panel = element('section', undefined, 'operations-panel');
+  panel.append(element('h3', 'Delivery assignments', 'operations-title'));
+  const list = element('div', undefined, 'delivery-management-list');
+  const relevantOrders = orders.filter(order =>
+    order.fulfillment_method !== 'pickup'
+    && (deliveriesByOrder.has(order.id) || order.status === 'ready'));
+
+  if (relevantOrders.length === 0) {
+    list.append(element('p', 'No delivery orders are ready to manage yet.', 'empty-state'));
+  }
+
+  for (const order of relevantOrders) {
+    const delivery = deliveriesByOrder.get(order.id);
+    const card = element('article', undefined, 'delivery-card');
+    const heading = element('header');
+    heading.append(
+      element('strong', `Order ${order.id}`),
+      element('span', delivery ? orderStatusLabel(delivery.status) : 'Ready for delivery'),
+    );
+    card.append(
+      heading,
+      element('p', delivery?.delivery_address || formatDeliveryAddress(order), 'order-address'),
+    );
+
+    if (!delivery) {
+      const create = button('Schedule delivery', 'primary small', 'map-pin');
+      create.addEventListener('click', async () => {
+        create.disabled = true;
+        try {
+          await authRequest(`${orderPath(order)}/delivery`, {method: 'POST'});
+          showMessage(`Delivery scheduled for order ${order.id}.`);
+          await refreshDeliveryManagement(restaurant, container);
+        } catch (error) {
+          showMessage(error.message, true);
+          create.disabled = false;
+        }
+      });
+      card.append(create);
+    } else {
+      const driverName = delivery.assigned_driver?.name || 'Not assigned';
+      card.append(element('p', `Driver: ${driverName}`, 'order-meta'));
+      const actions = element('div', undefined, 'delivery-actions');
+
+      if (['pending', 'assigned'].includes(delivery.status)) {
+        const driverSelect = document.createElement('select');
+        driverSelect.setAttribute('aria-label', `Driver for order ${order.id}`);
+        driverSelect.append(new Option('Choose a driver', ''));
+        for (const driver of drivers) {
+          driverSelect.append(new Option(driver.name, driver.user_id));
+        }
+        if (delivery.assigned_driver) {
+          driverSelect.value = delivery.assigned_driver.user_id;
+        }
+        const assign = button(delivery.assigned_driver ? 'Change driver' : 'Assign driver', 'ghost small');
+        assign.disabled = drivers.length === 0;
+        assign.addEventListener('click', async () => {
+          if (!driverSelect.value) {
+            showMessage('Choose a driver first.', true);
+            driverSelect.focus();
+            return;
+          }
+          assign.disabled = true;
+          try {
+            await authRequest(
+              `/deliveries/${encodeURIComponent(delivery.id)}/driver`,
+              jsonBody('PATCH', {driver_id: driverSelect.value}),
+            );
+            showMessage(`Driver assigned to order ${order.id}.`);
+            await refreshDeliveryManagement(restaurant, container);
+          } catch (error) {
+            showMessage(error.message, true);
+            assign.disabled = false;
+          }
+        });
+        actions.append(driverSelect, assign);
+        if (drivers.length === 0) {
+          card.append(element('p', 'No active drivers are assigned to this restaurant.', 'order-meta'));
+        }
+      }
+
+      const nextStatus = delivery.status === 'assigned'
+        ? 'out_for_delivery'
+        : delivery.status === 'out_for_delivery' ? 'delivered' : null;
+      if (nextStatus) {
+        const update = button(
+          nextStatus === 'delivered' ? 'Mark delivered' : 'Dispatch delivery',
+          'primary small',
+          nextStatus === 'delivered' ? 'check' : 'bicycle',
+        );
+        update.addEventListener('click', async () => {
+          update.disabled = true;
+          try {
+            await authRequest(
+              `/deliveries/${encodeURIComponent(delivery.id)}/status`,
+              jsonBody('PATCH', {status: nextStatus}),
+            );
+            showMessage(`Order ${order.id} is ${orderStatusLabel(nextStatus).toLowerCase()}.`);
+            await refreshDeliveryManagement(restaurant, container);
+          } catch (error) {
+            showMessage(error.message, true);
+            update.disabled = false;
+          }
+        });
+        actions.append(update);
+      }
+      if (actions.childElementCount) card.append(actions);
+    }
+    list.append(card);
+  }
+  panel.append(list);
+  container.replaceChildren(
+    renderOrderManagement(restaurant, container, orders),
+    panel,
+  );
+}
+
+async function refreshDeliveryManagement(restaurant, container) {
+  const requestId = ++deliveryManagementRequest;
+  const refresh = container.previousElementSibling?.querySelector('[data-refresh-deliveries]');
+  if (refresh) refresh.disabled = true;
+  container.setAttribute('aria-busy', 'true');
+  try {
+    const restaurantPath = `/restaurants/${encodeURIComponent(restaurant.id)}`;
+    const [orders, deliveries, drivers] = await Promise.all([
+      authRequest(`${restaurantPath}/orders`),
+      authRequest(`${restaurantPath}/deliveries`),
+      authRequest(`${restaurantPath}/delivery-drivers`),
+    ]);
+    if (requestId !== deliveryManagementRequest || !container.isConnected) return;
+    renderDeliveryManagement(restaurant, container, orders, deliveries, drivers);
+  } catch (error) {
+    if (requestId === deliveryManagementRequest && container.isConnected) {
+      container.replaceChildren(element('p', error.message, 'error'));
+    }
+  } finally {
+    if (requestId === deliveryManagementRequest && container.isConnected) {
+      container.removeAttribute('aria-busy');
+      if (refresh) refresh.disabled = false;
+    }
+  }
+}
+
 // Close drawers and modals when the backdrop is clicked.
-for (const dialog of [cartDialog, ordersDialog, loginDialog, editor]) {
+for (const dialog of [
+  cartDialog,
+  ordersDialog,
+  approvalsDialog,
+  loginDialog,
+  editor,
+  menuItemEditor,
+  customerDeactivationDialog,
+  specialtyDialog,
+]) {
   dialog.addEventListener('click', event => {
-    if (event.target === dialog && !(dialog === editor && $('#save-restaurant').disabled)) dialog.close();
+    const saving = (dialog === editor && $('#save-restaurant').disabled)
+      || (dialog === menuItemEditor && $('#save-menu-item').disabled)
+      || (dialog === customerDeactivationDialog && $('#deactivate-customer').disabled)
+      || (dialog === specialtyDialog && $('#submit-specialty').disabled);
+    if (event.target === dialog && !saving) dialog.close();
   });
 }
 
@@ -806,6 +1242,20 @@ function menuItemCard(restaurant, item, index, path) {
       }
     });
     actions.append(toggle);
+    const remove = button('Delete', 'ghost', 'trash');
+    remove.addEventListener('click', async () => {
+      if (!window.confirm(`Delete ${item.name} from this menu?`)) return;
+      remove.disabled = true;
+      try {
+        await authRequest(`${path}/menu/${encodeURIComponent(item.id)}`, {method: 'DELETE'});
+        showMessage(`${item.name} was removed from the menu.`);
+        await showRestaurant(restaurant.id);
+      } catch (error) {
+        showMessage(error.message, true);
+        remove.disabled = false;
+      }
+    });
+    actions.append(remove);
   }
   card.append(top, element('p', item.description), actions, itemDetails);
   return card;
@@ -843,7 +1293,32 @@ async function showRestaurant(id) {
     meta.prepend(statusBadge(restaurant.isOpen));
     const menu = element('div', undefined, 'menu-grid');
     menu.append(element('div', undefined, 'skeleton'), element('div', undefined, 'skeleton'));
-    details.replaceChildren(head, meta, element('h3', 'Menu', 'menu-title'), menu);
+    const menuHeading = element('div', undefined, 'menu-heading');
+    menuHeading.append(element('h3', 'Menu', 'menu-title'));
+    if (canManage(restaurant)) {
+      const addMenuItem = button('Add menu item', 'primary small', 'plus');
+      addMenuItem.addEventListener('click', () => openMenuItemEditor(restaurant.id));
+      menuHeading.append(addMenuItem);
+    }
+    const content = [head, meta, menuHeading, menu];
+    let deliveryManagement = null;
+    if (canManageDeliveries(restaurant)) {
+      const deliveryHeading = element('div', undefined, 'menu-heading delivery-management-heading');
+      deliveryHeading.append(element('h3', 'Orders & deliveries', 'menu-title'));
+      const refreshDeliveries = button('Refresh', 'ghost small', 'arrow-clockwise');
+      refreshDeliveries.dataset.refreshDeliveries = 'true';
+      deliveryHeading.append(refreshDeliveries);
+      deliveryManagement = element('section', undefined, 'delivery-management');
+      deliveryManagement.setAttribute('aria-label', 'Restaurant orders and deliveries');
+      deliveryManagement.append(element('p', 'Loading deliveries…', 'order-meta'));
+      refreshDeliveries.addEventListener('click', () =>
+        refreshDeliveryManagement(restaurant, deliveryManagement));
+      content.push(deliveryHeading, deliveryManagement);
+    }
+    details.replaceChildren(...content);
+    if (deliveryManagement) {
+      refreshDeliveryManagement(restaurant, deliveryManagement);
+    }
     if (window.matchMedia('(max-width: 820px)').matches) details.scrollIntoView({block: 'start'});
     try {
       const items = await request(`${path}/menu`);
@@ -874,6 +1349,82 @@ function openEditor(restaurant = null) {
   }
   editor.showModal();
 }
+
+function openMenuItemEditor(restaurantId) {
+  menuRestaurantId = restaurantId;
+  menuItemForm.reset();
+  menuItemForm.elements.availability.checked = true;
+  $('#menu-item-error').textContent = '';
+  menuItemEditor.showModal();
+}
+
+menuItemForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const save = $('#save-menu-item');
+  save.disabled = true;
+  $('#menu-item-error').textContent = '';
+  try {
+    await authRequest(`/restaurants/${encodeURIComponent(menuRestaurantId)}/menu`, jsonBody('POST', {
+      restaurant_id: menuRestaurantId,
+      name: menuItemForm.elements.name.value.trim(),
+      description: menuItemForm.elements.description.value.trim(),
+      price: Number(menuItemForm.elements.price.value),
+      availability: menuItemForm.elements.availability.checked,
+    }));
+    menuItemEditor.close();
+    showMessage('Menu item added.');
+    await showRestaurant(menuRestaurantId);
+  } catch (error) {
+    $('#menu-item-error').textContent = error.message;
+  } finally {
+    save.disabled = false;
+  }
+});
+
+$('#close-menu-item-editor').addEventListener('click', () => menuItemEditor.close());
+menuItemEditor.addEventListener('cancel', event => {
+  if ($('#save-menu-item').disabled) event.preventDefault();
+});
+
+$('#open-customer-management').addEventListener('click', () => {
+  customerDeactivationForm.reset();
+  $('#customer-deactivation-error').textContent = '';
+  customerDeactivationDialog.showModal();
+});
+
+customerDeactivationForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const customerId = customerDeactivationForm.elements.customer_id.value.trim();
+  if (!customerId) {
+    $('#customer-deactivation-error').textContent = 'Enter a customer ID.';
+    return;
+  }
+  if (!window.confirm(`Deactivate customer ${customerId}?`)) return;
+
+  const deactivate = $('#deactivate-customer');
+  deactivate.disabled = true;
+  $('#customer-deactivation-error').textContent = '';
+  try {
+    const params = new URLSearchParams({
+      reason_for_deactivation: customerDeactivationForm.elements.reason.value.trim(),
+    });
+    await authRequest(
+      `/customers/${encodeURIComponent(customerId)}/deactivate?${params}`,
+      {method: 'POST'},
+    );
+    customerDeactivationDialog.close();
+    showMessage(`Customer ${customerId} deactivated.`);
+  } catch (error) {
+    $('#customer-deactivation-error').textContent = error.message;
+  } finally {
+    deactivate.disabled = false;
+  }
+});
+
+$('#close-customer-deactivation').addEventListener('click', () => customerDeactivationDialog.close());
+customerDeactivationDialog.addEventListener('cancel', event => {
+  if ($('#deactivate-customer').disabled) event.preventDefault();
+});
 
 restaurantForm.addEventListener('submit', async event => {
   event.preventDefault();

@@ -1,7 +1,7 @@
 """Schemas for all types of users"""
 
 from enum import Enum
-from typing import Dict, List, Any, Optional, Annotated
+from typing import Dict, List, Any, Optional, Annotated, Literal, Union
 from pydantic import BaseModel, Field, StringConstraints, field_validator, ConfigDict, EmailStr
 from app.schemas.cart_schema import Cart
 
@@ -49,8 +49,8 @@ class RestaurantOwner(RestaurantAdmin):
 class Developer(User):
     """Class to hold the account information for code developers. They are at the top of the hierarchy and can edit anything in the system"""
 
-class SupportStaff(User):
-    """Class to hold the account information for the workers who will actually make and deliver orders"""
+class DeliveryDriver(User):
+    """Class to hold the account information for restaurant delivery drivers."""
 
     assigned_restaurants: List[str] = Field(default_factory=list)
 
@@ -69,8 +69,8 @@ class AccountStatusAndRole(Enum):
     DEACTIVATED_RESTAURANT_ADMIN = 6
     ACTIVE_DEVELOPER = 7
     DEACTIVATED_DEVELLOPER = 8
-    ACTIVE_SUPPORT_STAFF = 9
-    DEACTIVATED_SUPPORT_STAFF = 10
+    ACTIVE_DELIVERY_DRIVER = 9
+    DEACTIVATED_DELIVERY_DRIVER = 10
 
 #############################################################################################################
 ## Schemas for user related requests and responses
@@ -88,6 +88,15 @@ class OAuth2TokenResponse(BaseModel):
 
     access_token: str
     token_type: str = "bearer"
+
+
+class AuthenticatedUserResponse(BaseModel):
+    """Public identity and role for the authenticated user."""
+
+    id: str
+    username: str
+    name: str
+    role: Literal["customer", "owner", "admin", "developer", "delivery_driver"]
 
 
 class UserResponse(BaseModel):
@@ -180,7 +189,61 @@ class RestaurantOwnerCreate(RestaurantAdminCreate):
 class DeveloperCreate(UserCreate):
     """Pydantic model for holdiong the information required to create a new Developer"""
 
-class SupportStaffCreate(UserCreate):
-    """Pydantic model for holdiong the information required to create a new Support Staff"""
+class DeliveryDriverCreate(UserCreate):
+    """Pydantic model for creating a delivery driver account."""
 
     assigned_restaurants: List[str] = Field(default_factory=list)
+
+
+class RestaurantAdminRegistration(RestaurantAdminCreate):
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["admin"]
+
+
+class RestaurantOwnerRegistration(RestaurantOwnerCreate):
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["owner"]
+    managed_restaurants: List[str] = Field(default_factory=list)
+    owned_restaurants: List[str] = Field(default_factory=list)
+
+
+class DeveloperRegistration(DeveloperCreate):
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["developer"]
+
+
+class DeliveryDriverRegistration(DeliveryDriverCreate):
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["delivery_driver"]
+
+
+SpecialtyAccountCreate = Annotated[
+    Union[
+        RestaurantAdminRegistration,
+        RestaurantOwnerRegistration,
+        DeveloperRegistration,
+        DeliveryDriverRegistration,
+    ],
+    Field(discriminator="role"),
+]
+
+
+class SpecialtyAccountResponse(BaseModel):
+    """Public identity and approval state for a specialty account."""
+
+    id: str
+    username: str
+    role: Literal["admin", "owner", "developer", "delivery_driver"]
+    account_is_active: bool
+
+
+class PendingSpecialtyAccount(SpecialtyAccountResponse):
+    """Safe, limited view of an inactive specialty account awaiting approval."""
+
+    name: str
+    email: str
+    restaurant_ids: List[str] = Field(default_factory=list)

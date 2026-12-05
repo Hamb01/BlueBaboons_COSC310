@@ -331,6 +331,17 @@ This document records externally assisted content, AI tooling, and design assist
   pickup in Chrome and confirmed that both orders showed the correct address
   after a page reload.
 
+## Adding Admin and Owner functionality 2026-12-03
+- **Tool / Assistant:** Copilot 
+- **Scope / Assistance:**
+- I had Copilot modify the frontend so that you can use owner and admin facing endpoints via the frontend
+
+- **Verificaton**
+- All tests written by copilot passed.
+- Tests were carefully read over, ensuring I and the team understood their purpose and that they were actually doing their job.
+- Asked Copilot to explain its though process ensuring no code additions were useless or unnecessary.
+- In addition, i spend a good 5 minutes playing around in the frontend and all the features i tested function as expected
+
 ## Checkout recovery and order snapshots for issue #165
 
 - **Tool / Assistant:** OpenAI Codex
@@ -375,3 +386,17 @@ This document records externally assisted content, AI tooling, and design assist
   in Chrome, Codex verified checkout, pickup cancellation, a rejected
   cancellation after the order advanced, driver assignment and delivery
   progress, and the delivered and cancelled orders after reload.
+
+
+## Frontend Overhaul 2026-12-03
+- **Tool / Assistant:** Copilot 
+- **Scope / Assistance:**
+- I had Copilot modify the frontend so that you can request delivery and pickup and so that owners/admins can progress orders through their readiness states and can assign delivery drivers
+- I had copilot add the functionality to the frontend so that we can now create users of all types, not just customers. these new "specialty roles" will be deactivated until approved by some sufficiently powerful user (i.e. owners and developpers)
+- I also had copilot rename the support_staff role to delivery_driver for added clarity
+
+- **Verificaton**
+- All tests written by copilot passed.
+- Tests were carefully read over, ensuring I and the team understood their purpose and that they were actually doing their job.
+- Asked Copilot to explain its though process ensuring no code additions were useless or unnecessary.
+- In addition, I used an incremental model while working with copilot, I would give it instructions for implementing part of the final functionality, I would then test it myself and get copilot to explain it's reasoning beofre moving on to getting it to implement the next portion of the UI

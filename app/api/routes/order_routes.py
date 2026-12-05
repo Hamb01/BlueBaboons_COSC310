@@ -81,7 +81,7 @@ def list_my_orders(
     summary="List Restaurant Orders",
     description=(
         "Returns orders for a restaurant the authenticated admin, owner, or "
-        "assigned staff member is allowed to access."
+        "assigned delivery driver is allowed to access."
     ),
     responses={
         status.HTTP_401_UNAUTHORIZED: {"description": "Not signed in"},

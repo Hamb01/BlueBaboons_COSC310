@@ -15,10 +15,15 @@ from app.repositories.user_repository import UserRepository
 from app.schemas.delivery_schema import (
     CustomerDeliveryResponse,
     Delivery,
+    DeliveryDriver,
     DeliveryStatus,
 )
 from app.schemas.order_schema import Order, OrderStatus
-from app.schemas.user_schema import Customer, SupportStaff, User
+from app.schemas.user_schema import (
+    Customer,
+    DeliveryDriver as DeliveryDriverUser,
+    User,
+)
 from app.services.order_service import ORDER_TRANSITIONS, OrderService
 
 DELIVERY_TRANSITIONS = {
@@ -76,6 +81,31 @@ class DeliveryService:
         self._authorize_operator(order_data, current_user)
         return Delivery.model_validate(delivery_data)
 
+    def list_restaurant_deliveries(
+        self, restaurant_id: str, current_user: User
+    ) -> list[Delivery]:
+        """List delivery records for a restaurant the user may access."""
+        self.order_service.restaurant_repository.get_restaurant_data(restaurant_id)
+        self.order_service.authorize_restaurant_access(restaurant_id, current_user)
+        orders = self.order_service.repository.list_orders_for_restaurant(restaurant_id)
+        deliveries = self.delivery_repository.list_deliveries_for_orders(
+            {order["id"] for order in orders}
+        )
+        return [Delivery.model_validate(delivery) for delivery in deliveries]
+
+    def list_restaurant_drivers(
+        self, restaurant_id: str, current_user: User
+    ) -> list[DeliveryDriver]:
+        """List eligible active drivers for a restaurant the user may access."""
+        self.order_service.restaurant_repository.get_restaurant_data(restaurant_id)
+        self.order_service.authorize_restaurant_access(restaurant_id, current_user)
+        return [
+            DeliveryDriver(user_id=driver.id, name=driver.name)
+            for driver in self.user_repository.list_active_delivery_drivers_for_restaurant(
+                restaurant_id
+            )
+        ]
+
     def get_customer_delivery(
         self, order_id: str, current_user: User
     ) -> CustomerDeliveryResponse:
@@ -95,7 +125,7 @@ class DeliveryService:
     def assign_driver(
         self, delivery_id: str, driver_id: str, current_user: User
     ) -> Delivery:
-        """Assign a restaurant-authorized SupportStaff member before dispatch."""
+        """Assign a restaurant-authorized delivery driver before dispatch."""
         with self._transition_lock:
             self._recover_pending_operations()
             delivery_data = self._require_delivery(delivery_id)
@@ -110,7 +140,7 @@ class DeliveryService:
 
             driver = self.user_repository.get_user_data_from_id(driver_id)
             if (
-                not isinstance(driver, SupportStaff)
+                not isinstance(driver, DeliveryDriverUser)
                 or order_data["restaurant_id"] not in driver.assigned_restaurants
             ):
                 raise UserNotAuthorizedError(

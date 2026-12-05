@@ -57,6 +57,52 @@ def test_frontend_has_sign_in_and_cart(client: TestClient):
     assert '<form id="customer-form"' in page
     assert '<dialog id="cart-dialog"' in page
     assert 'id="open-cart"' in page
+    assert 'id="menu-item-form"' in page
+    assert 'id="customer-deactivation-form"' in page
+
+
+def test_frontend_demo_accounts_include_developer_and_delivery_driver(client: TestClient):
+    page = client.get('/ui/').text
+    assert 'data-username="Hamb01" data-password="password">Developer</button>' in page
+    assert (
+        'data-username="mr_driver_guy518" data-password="I_Love_Trucks">'
+        'Delivery driver</button>'
+    ) in page
+
+
+def test_frontend_exposes_specialty_registration_and_approvals(client: TestClient):
+    page = client.get('/ui/').text
+    script = client.get('/ui/app.js').text
+    for role in ('admin', 'owner', 'developer', 'delivery_driver'):
+        assert f'<option value="{role}">' in page
+    assert 'id="open-specialty-registration"' in page
+    assert 'id="specialty-form"' in page
+    assert 'id="open-approvals"' in page
+    assert '/users/specialty' in script
+    assert '/users/pending-approvals' in script
+    assert '/activate' in script
+
+
+def test_frontend_delivery_controls_call_delivery_endpoints(client: TestClient):
+    page = client.get('/ui/').text
+    script = client.get('/ui/app.js').text
+    assert '<option value="delivery">Delivery</option>' in page
+    assert '<option value="pickup">Pickup</option>' in page
+    assert '/delivery-drivers' in script
+    assert 'Schedule delivery' in script
+    assert 'Start preparing' in script
+    assert 'Mark ready' in script
+    assert "jsonBody('PATCH', {status: nextStatus})" in script
+    assert '/driver`' in script
+    assert '/status`' in script
+    assert 'Orders & deliveries' in script
+
+
+def test_frontend_admin_controls_call_management_endpoints(client: TestClient):
+    script = client.get('/ui/app.js').text
+    assert '/menu`' in script
+    assert "method: 'DELETE'" in script
+    assert '/deactivate?' in script
 
 
 def test_frontend_orders_show_and_update_delivery_address(client: TestClient):
@@ -77,6 +123,10 @@ def test_frontend_sign_in_and_cart_flow(client: TestClient, isolated_data_dir):
         data={'username': 'UserName1', 'password': 'HardPassword1234'},
     ).json()['access_token']
     headers = {'Authorization': f'Bearer {token}'}
+
+    identity = client.get('/auth/me', headers=headers)
+    assert identity.status_code == 200
+    assert identity.json()['role'] == 'customer'
 
     me = client.get('/customers/me', headers=headers)
     assert me.status_code == 200

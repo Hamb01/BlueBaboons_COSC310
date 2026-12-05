@@ -17,15 +17,19 @@ pytest, and an HTML/CSS/JavaScript frontend.
 - Create restaurants and update restaurant information.
 - Sign in with a JSON Web Token; view and update your account; deactivate your
   account, or deactivate a customer as an administrator.
-- Roles: only a restaurant's owner or an admin can create or edit restaurants
-  and menus; owners can mark menu items unavailable or inactive.
+- Roles: owners, admins, developers, and delivery drivers can request specialty
+  accounts. These accounts remain inactive until approved. Owners can approve
+  admins and delivery drivers assigned only to restaurants they own; developers
+  can approve any specialty account.
+- Restaurant owners and admins can manage restaurant/menu information; owners
+  can mark menu items unavailable or inactive.
 - Shopping cart: add items from one restaurant, change quantities, remove items,
   and clear the cart. Totals are calculated by the backend.
 - Checkout: turn the cart into an order using current menu prices; view an order
   and your order history.
 - Use the frontend at `/ui/` to browse restaurants, sign in, and manage a cart.
 
-Delivery tracking, payment, and order cancellation are outside M2 scope.
+Payment is outside M2 scope.
 If `/ui/` returns 404 or a route is missing, update your checkout and restart or
 rebuild the application.
 
@@ -49,10 +53,12 @@ The root `/` returns a JSON API overview.
 
 | Role | Username | Password | Notes |
 |---|---|---|---|
-| Customer | `UserName1` | `HardPassword1234` | Customer `c01` |
-| Owner | `owner1` | `owner1pass` | Owns restaurant `r01` |
-| Owner | `owner2` | `owner2pass` | Owns restaurant `r02` |
-| Admin | `admin1` | `admin1pass` | Can edit every restaurant |
+| Customer  | `UserName1`        | `HardPassword1234` | Customer `c01`               |
+| Owner     | `owner1`           | `owner1pass`       | Owns restaurant `r01`        |
+| Owner     | `owner2`           | `owner2pass`       | Owns restaurant `r02`        |
+| Admin     | `admin1`           | `admin1pass`       | Can edit every restaurant    |
+| Developer | `Hamb01`           | `password`         | Developer `d01`              |
+| Driver    | `mr_driver_guy518` | `I_Love_Trucks`    | Delivers for all restaurants | 
 
 Sign in with `POST /auth/login` (or **Sign in** on `/ui/`). The endpoint returns
 an OAuth2 token response containing `access_token` and `token_type: "bearer"`.
@@ -66,6 +72,14 @@ In `/ui/`, select **Create account**, enter your account details and delivery
 address, then sign in. Open **My profile** to edit your name, email, or delivery
 address. To deactivate the account, select **Deactivate account** and confirm.
 The frontend then signs you out.
+
+To request an owner, admin, developer, or delivery-driver account, choose
+**Create a specialty account** in the account-creation form. Admins select the
+restaurants they will manage; delivery drivers select restaurants they will
+serve. Specialty accounts cannot sign in until approved. Active owners see
+pending admins/drivers for their own restaurants; active developers can approve
+all pending specialty accounts. Owners and developers must be approved by a
+developer.
 
 Profile address changes apply to future delivery orders. Open **My orders** to
 see the address saved for each order. You can change an eligible order's
@@ -145,12 +159,21 @@ C:\Users\tubul\BlueBaboons_COSC310\.venv\Scripts\python.exe -m uvicorn app.main:
 7. Select **Sign in** and use a demo customer account.
 8. Select **Add to cart** on a menu item, then open the cart to view items and
    the backend-calculated total.
+9. Sign in as **Admin** to manage any restaurant's menu. Select a restaurant to
+   add menu items or delete existing ones.
+10. Select **Manage customers**, enter a customer ID, and confirm to deactivate
+    that account. Only admins and developers can deactivate other customers.
+11. Select **Create account** then **Create a specialty account** to submit an
+    inactive owner, admin, developer, or delivery-driver account request.
+12. Sign in as an owner or developer and use **Pending approvals** to approve
+    eligible specialty accounts.
 
 The interface displays loading, empty, unavailable-item, and error states.
 Saving refreshes the list and opens the saved restaurant. Restaurant data is
 fetched from the REST API rather than hard-coded in frontend files.
 Checkout and order history are available through the API
-(`/docs`); the frontend covers browsing, restaurant management, sign-in, and the cart.
+(`/docs`); the frontend covers browsing, restaurant and menu management,
+customer deactivation, sign-in, and the cart.
 
 ## REST API
 
@@ -168,6 +191,9 @@ Checkout and order history are available through the API
 | PUT / PATCH | `/restaurants/{restaurant_id}/menu/{item_id}` | Update menu item, availability, or `is_active` (owner/admin) |
 | DELETE | `/restaurants/{restaurant_id}/menu/{menu_item_id}` | Delete menu item (owner/admin, 204) |
 | POST | `/auth/login` | Sign in; returns an OAuth2 bearer-token response |
+| POST | `/users/specialty` | Register an inactive owner, admin, developer, or delivery driver |
+| GET | `/users/pending-approvals` | List specialty accounts the owner/developer may approve |
+| PATCH | `/users/{user_id}/activate` | Approve a pending specialty account |
 | GET / PATCH | `/customers/me` | View or update my account |
 | POST | `/customers/me/deactivate` | Deactivate my account |
 | POST | `/customers/{customer_id}/deactivate` | Admin deactivates a customer |

@@ -5,7 +5,7 @@ from app.api.deps import get_current_user, get_order_repository
 from app.main import app
 from app.repositories.delivery_repository import DeliveryRepository
 from app.repositories.order_repository import OrderRepository
-from app.schemas.user_schema import SupportStaff
+from app.schemas.user_schema import DeliveryDriver
 
 
 @pytest.fixture
@@ -60,6 +60,19 @@ def test_delivery_lifecycle_and_customer_tracking(
     assert delivery["order_id"] == order["id"]
     assert delivery["delivery_address"] == order["delivery_address"]
 
+    listed_deliveries = client.get(
+        "/restaurants/r01/deliveries",
+        headers=admin_headers,
+    )
+    assert listed_deliveries.status_code == 200
+    assert [item["id"] for item in listed_deliveries.json()] == [delivery["id"]]
+    owner_deliveries = client.get(
+        "/restaurants/r01/deliveries",
+        headers=auth_headers(isolated_user_repo, "o01"),
+    )
+    assert owner_deliveries.status_code == 200
+    assert [item["id"] for item in owner_deliveries.json()] == [delivery["id"]]
+
     operator_details = client.get(
         f"/deliveries/{delivery['id']}",
         headers=admin_headers,
@@ -83,26 +96,40 @@ def test_delivery_lifecycle_and_customer_tracking(
         delivery["id"]
     )["status"] == "pending"
 
-    staff = SupportStaff(
+    driver = DeliveryDriver(
         id="s01",
-        username="delivery-staff",
-        name="Delivery Staff",
-        email="staff@example.com",
+        username="delivery-driver",
+        name="Delivery Driver",
+        email="driver@example.com",
         password="hashed",
         hash_salt="salt",
         account_is_active=True,
         assigned_restaurants=["r01"],
     )
-    isolated_user_repo.users[staff.id] = staff.model_dump()
+    isolated_user_repo.users[driver.id] = driver.model_dump()
     isolated_user_repo.store.save(isolated_user_repo.users)
+
+    driver_identity = client.get(
+        "/auth/me",
+        headers=auth_headers(isolated_user_repo, driver.id),
+    )
+    assert driver_identity.status_code == 200
+    assert driver_identity.json()["role"] == "delivery_driver"
+
+    available_drivers = client.get(
+        "/restaurants/r01/delivery-drivers",
+        headers=admin_headers,
+    )
+    assert available_drivers.status_code == 200
+    assert available_drivers.json() == [{"user_id": driver.id, "name": driver.name}]
 
     assigned = client.patch(
         f"/deliveries/{delivery['id']}/driver",
-        json={"driver_id": staff.id},
+        json={"driver_id": driver.id},
         headers=admin_headers,
     )
     assert assigned.status_code == 200, assigned.text
-    assert assigned.json()["assigned_driver"]["user_id"] == staff.id
+    assert assigned.json()["assigned_driver"]["user_id"] == driver.id
 
     another_customer = client.get(
         f"/orders/{order['id']}/delivery",
@@ -118,7 +145,7 @@ def test_delivery_lifecycle_and_customer_tracking(
     assert customer_tracking.json() == {
         "status": "assigned",
         "delivery_address": order["delivery_address"],
-        "driver_name": staff.name,
+        "driver_name": driver.name,
     }
 
     dispatched = client.patch(
@@ -194,6 +221,11 @@ def test_other_restaurant_operator_cannot_assign_or_dispatch(
         headers=other_operator_headers,
     )
     assert dispatch.status_code == 403
+    listed_deliveries = client.get(
+        "/restaurants/r01/deliveries",
+        headers=other_operator_headers,
+    )
+    assert listed_deliveries.status_code == 403
 
     saved_delivery = DeliveryRepository(data_dir=isolated_data_dir).get_delivery(
         delivery_id

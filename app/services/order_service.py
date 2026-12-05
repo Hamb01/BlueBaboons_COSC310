@@ -17,7 +17,7 @@ from app.schemas.user_schema import (
     Customer,
     RestaurantAdmin,
     RestaurantOwner,
-    SupportStaff,
+    DeliveryDriver,
     User,
 )
 from app.services.user_service import UserService
@@ -208,7 +208,7 @@ class OrderService:
             return
         if isinstance(current_user, RestaurantAdmin):
             return
-        if isinstance(current_user, SupportStaff):
+        if isinstance(current_user, DeliveryDriver):
             if restaurant_id in current_user.assigned_restaurants:
                 return
         raise UserNotAuthorizedError(forbidden_action="access restaurant orders")

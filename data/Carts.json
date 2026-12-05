@@ -1,1 +1,40 @@
-{}
+{
+    "k01": {
+        "id": "k01",
+        "customer_id": "c01",
+        "restaurant_id": "r01",
+        "items": [
+            {
+                "restaurant_id": "r01",
+                "menu_item_id": "m02",
+                "quantity": 2
+            },
+            {
+                "restaurant_id": "r01",
+                "menu_item_id": "m01",
+                "quantity": 2
+            }
+        ],
+        "status": "checked_out"
+    },
+    "k02": {
+        "id": "k02",
+        "customer_id": "c01",
+        "restaurant_id": "r02",
+        "items": [
+            {
+                "restaurant_id": "r02",
+                "menu_item_id": "m01",
+                "quantity": 11
+            }
+        ],
+        "status": "checked_out"
+    },
+    "k03": {
+        "id": "k03",
+        "customer_id": "c01",
+        "restaurant_id": null,
+        "items": [],
+        "status": "active"
+    }
+}

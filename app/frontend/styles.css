@@ -176,7 +176,9 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
 .detail-head h2 { font-size: clamp(24px, 2.6vw, 32px); font-weight: 700; }
 .detail-meta { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 12px; color: var(--muted); font-size: 15px; }
 .detail-meta span { display: inline-flex; align-items: center; gap: 6px; }
-.menu-title { margin: 28px 0 14px; padding-top: 20px; border-top: 1px solid var(--line); }
+.menu-heading { display: flex; align-items: center; gap: 12px; margin: 28px 0 14px; padding-top: 20px; border-top: 1px solid var(--line); }
+.menu-title { margin: 0; }
+.menu-heading .menu-title { flex: 1; }
 .menu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
 .menu-item { display: grid; grid-template-rows: auto 1fr auto; gap: 8px; padding: 16px; border-radius: var(--r-card); background: var(--surface-2); border: 1px solid transparent; animation: rise .45s var(--ease) both; animation-delay: calc(var(--i, 0) * 40ms); }
 .menu-item.unavailable { opacity: .75; }
@@ -195,6 +197,10 @@ dialog::backdrop { background: rgb(8 20 31 / .55); backdrop-filter: blur(2px); }
 .modal[open] { animation: pop .25s var(--ease); }
 .modal form { display: grid; gap: 14px; padding: 24px; }
 .customer-fields { display: grid; gap: 14px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.specialty-fields { display: grid; gap: 10px; margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-control); min-width: 0; }
+.specialty-fields[hidden] { display: none; }
+.specialty-fields legend { padding: 0 6px; color: var(--muted); font-size: 14px; font-weight: 600; }
+.specialty-fields select[multiple] { min-height: 112px; }
 .form-status:empty { display: none; }
 .modal-head, .drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .demo-accounts { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
@@ -234,6 +240,16 @@ dialog::backdrop { background: rgb(8 20 31 / .55); backdrop-filter: blur(2px); }
 .order-address-form { display: grid; gap: 8px; }
 .order-address-field { display: grid; gap: 6px; color: var(--muted); font-size: 14px; font-weight: 600; }
 .order-address-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.delivery-management { display: grid; gap: 16px; }
+.operations-panel { display: grid; gap: 10px; }
+.operations-panel + .operations-panel { padding-top: 16px; border-top: 1px solid var(--line); }
+.operations-title { font-size: 17px; }
+.delivery-management-list { display: grid; gap: 10px; }
+.delivery-card { display: grid; gap: 8px; padding: 16px; border-radius: var(--r-card); background: var(--surface-2); }
+.delivery-card header { display: flex; justify-content: space-between; gap: 12px; }
+.delivery-card header span { color: var(--muted); font-size: 14px; font-weight: 600; }
+.delivery-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.delivery-actions select { width: auto; min-width: min(220px, 100%); }
 
 .site-footer { max-width: 1240px; width: 100%; margin: 0 auto; padding: 24px; display: flex; justify-content: space-between; gap: 16px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); }
 

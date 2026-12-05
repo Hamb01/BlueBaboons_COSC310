@@ -16,7 +16,10 @@ from app.schemas.user_schema import (
     RestaurantOwnerResponse,
     RestaurantAdmin,
     RestaurantOwner,
-    SupportStaff,
+    DeliveryDriver,
+    SpecialtyAccountCreate,
+    SpecialtyAccountResponse,
+    PendingSpecialtyAccount,
     User,
     UserCreate,
     UserResponse,
@@ -271,12 +274,14 @@ class UserService:
             raise InvalidRequestError("Cannot remove user through cusomer endpoint")
         if current_user.id == id_to_deactivate:
             self.repository.deactivate_user(id_to_deactivate, reason_for_deactivation)
-        elif self.repository.verify_user_account(current_user.id) in (AccountStatusAndRole.ACTIVE_RESTAURANT_OWNER, 
-                                                                      AccountStatusAndRole.ACTIVE_RESTAURANT_ADMIN, 
-                                                                      AccountStatusAndRole.ACTIVE_DEVELOPER):
-            self.repository.deactivate_user(id_to_deactivate, reason_for_deactivation)
         else:
-            raise UserNotAuthorizedError("deactivate customer")
+            current_user_role = self.repository.verify_user_account(current_user.id)
+            if current_user_role not in (
+                AccountStatusAndRole.ACTIVE_RESTAURANT_ADMIN,
+                AccountStatusAndRole.ACTIVE_DEVELOPER,
+            ):
+                raise UserNotAuthorizedError("deactivate customer")
+            self.repository.deactivate_user(id_to_deactivate, reason_for_deactivation)
 
     def require_active(self, user_id: str) -> bool:
         """
@@ -456,7 +461,118 @@ class UserService:
             return self._to_owner_response(user_data)
         if isinstance(user_data, RestaurantAdmin):
             return self._to_admin_response(user_data)
-        if isinstance(user_data, (Developer, SupportStaff)):
+        if isinstance(user_data, (Developer, DeliveryDriver)):
             return self._to_user_response(user_data)
 
         raise ServerError("Account creation returned an unsupported user type")
+
+    def register_special_account(
+        self, new_user: SpecialtyAccountCreate
+    ) -> SpecialtyAccountResponse:
+        """Create a specialty account in the inactive, approval-pending state."""
+        try:
+            user_data = self.repository.add_new_user(new_user)
+        except ValidationError as exc:
+            raise ServerError("Account creation returned invalid user data") from exc
+
+        return SpecialtyAccountResponse(
+            id=user_data.id,
+            username=user_data.username,
+            role=new_user.role,
+            account_is_active=user_data.account_is_active,
+        )
+
+    @staticmethod
+    def _require_approver(current_user: User) -> None:
+        if not current_user.account_is_active:
+            raise AccountNotActiveError(current_user.reason_for_deactivation)
+        if not isinstance(current_user, (RestaurantOwner, Developer)):
+            raise UserNotAuthorizedError("approve specialty accounts")
+
+    @staticmethod
+    def _specialty_role(user_data: User) -> str:
+        if isinstance(user_data, RestaurantOwner):
+            return "owner"
+        if isinstance(user_data, RestaurantAdmin):
+            return "admin"
+        if isinstance(user_data, Developer):
+            return "developer"
+        if isinstance(user_data, DeliveryDriver):
+            return "delivery_driver"
+        raise InvalidRequestError("Customer accounts are not specialty accounts.")
+
+    @staticmethod
+    def _specialty_restaurant_ids(user_data: User) -> list[str]:
+        if isinstance(user_data, RestaurantOwner):
+            return sorted(set(user_data.managed_restaurants + user_data.owned_restaurants))
+        if isinstance(user_data, RestaurantAdmin):
+            return user_data.managed_restaurants
+        if isinstance(user_data, DeliveryDriver):
+            return user_data.assigned_restaurants
+        return []
+
+    def list_pending_special_accounts(
+        self, current_user: User
+    ) -> list[PendingSpecialtyAccount]:
+        """List pending accounts visible to an active owner or developer."""
+        self._require_approver(current_user)
+        pending_accounts = []
+        owned_restaurants = (
+            set(current_user.owned_restaurants)
+            if isinstance(current_user, RestaurantOwner)
+            else None
+        )
+
+        for user_data in self.repository.list_pending_special_users():
+            role = self._specialty_role(user_data)
+            restaurant_ids = self._specialty_restaurant_ids(user_data)
+            if owned_restaurants is not None:
+                if (
+                    role not in {"admin", "delivery_driver"}
+                    or not restaurant_ids
+                    or not set(restaurant_ids).issubset(owned_restaurants)
+                ):
+                    continue
+            pending_accounts.append(
+                PendingSpecialtyAccount(
+                    id=user_data.id,
+                    username=user_data.username,
+                    name=user_data.name,
+                    email=user_data.email,
+                    role=role,
+                    account_is_active=user_data.account_is_active,
+                    restaurant_ids=restaurant_ids,
+                )
+            )
+        return pending_accounts
+
+    def activate_special_account(
+        self, user_id: str, current_user: User
+    ) -> SpecialtyAccountResponse:
+        """Approve a specialty account under developer or restaurant-owner rules."""
+        self._require_approver(current_user)
+        self.repository.users = self.repository.store.load()
+        user_data = self.repository.get_user_data_from_id(user_id)
+        role = self._specialty_role(user_data)
+
+        if user_data.account_is_active:
+            raise InvalidRequestError("This account is already active.")
+
+        if isinstance(current_user, RestaurantOwner):
+            restaurant_ids = set(self._specialty_restaurant_ids(user_data))
+            if (
+                role not in {"admin", "delivery_driver"}
+                or not restaurant_ids
+                or not restaurant_ids.issubset(set(current_user.owned_restaurants))
+            ):
+                raise UserNotAuthorizedError(
+                    "approve accounts for restaurants you own"
+                )
+
+        self.repository.activate_user(user_id)
+        return SpecialtyAccountResponse(
+            id=user_data.id,
+            username=user_data.username,
+            role=role,
+            account_is_active=True,
+        )
