@@ -11,7 +11,8 @@ WORKDIR /app
 
 COPY requirements.txt .
 RUN python -m pip install --no-cache-dir -r requirements.txt \
-    && useradd --create-home appuser
+    && useradd --create-home appuser \
+    && install -d -o appuser -g appuser /app/docs
 
 COPY app/__init__.py app/main.py ./app/
 COPY app/api/ ./app/api/
